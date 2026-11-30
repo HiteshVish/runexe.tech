@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { getPosts } from "@/lib/blog/posts";
 import { COMPRESS_TARGET_SLUGS } from "@/lib/image/target-sizes";
 import { PASSWORD_LENGTHS, passwordLandingMeta } from "@/lib/password/length-landings";
 import { QR_LANDING_SLUGS, qrLandingMeta } from "@/lib/qr/landing-meta";
@@ -8,11 +9,19 @@ import { SITE_URL, TOOLS } from "@/lib/seo/site";
 
 // lastModified is omitted on purpose: there is no reliable per-page edit date
 // at build time, and a fake date is worse than none.
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const posts = await getPosts();
   return [
     { url: `${SITE_URL}/`, changeFrequency: "monthly", priority: 1 },
     { url: `${SITE_URL}/projects`, changeFrequency: "monthly", priority: 0.9 },
     { url: `${SITE_URL}/tools`, changeFrequency: "monthly", priority: 0.9 },
+    { url: `${SITE_URL}/blog`, changeFrequency: "weekly", priority: 0.85 },
+    ...posts.map((p) => ({
+      url: `${SITE_URL}/blog/${p.slug}`,
+      lastModified: p.date,
+      changeFrequency: "monthly" as const,
+      priority: 0.7,
+    })),
     ...Object.values(TOOLS).map((t) => ({
       url: `${SITE_URL}${t.path}`,
       changeFrequency: "monthly" as const,

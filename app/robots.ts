@@ -21,7 +21,7 @@ const NAMED_BOTS = [
 ];
 
 export default function robots(): MetadataRoute.Robots {
-  const rule = { allow: "/", disallow: "/api/" };
+  const rule = { allow: "/", disallow: ["/api/", "/admin"] };
   return {
     rules: [{ userAgent: "*", ...rule }, { userAgent: NAMED_BOTS, ...rule }],
     sitemap: `${SITE_URL}/sitemap.xml`,

@@ -5,6 +5,7 @@ const COMPANY = [
   { href: "/#services", label: "Services" },
   { href: "/#process", label: "Process" },
   { href: "/projects", label: "Projects" },
+  { href: "/blog", label: "Blog" },
   { href: "/#contact", label: "Contact" },
 ];
 
@@ -80,7 +81,7 @@ export default function SiteFooter() {
           <ul className="sf-social">
             {SOCIAL.map((s) => (
               <li key={s.href}>
-                <a href={s.href} target="_blank" rel="noopener">
+                <a href={s.href} target="_blank" rel="noopener noreferrer">
                   {s.label}
                 </a>
               </li>

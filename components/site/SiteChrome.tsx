@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/#services", label: "Services" },
   { href: "/#process", label: "Process" },
   { href: "/projects", label: "Projects" },
+  { href: "/blog", label: "Blog" },
 ];
 
 const Chevron = () => (

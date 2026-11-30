@@ -7,11 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "seed:blog": "tsx --conditions=react-server scripts/seed-blog.ts",
     "update-geoip": "tsx scripts/update-geoip.ts",
     "test:qr": "tsx --test lib/qr/__tests__/payloads.test.ts",
     "test:password": "tsx --test lib/password/__tests__/*.test.ts",
     "test:text": "tsx --test lib/text/__tests__/*.test.ts",
-    "test:pdf-studio": "tsx --test lib/pdf-studio/__tests__/*.test.ts"
+    "test:pdf-studio": "tsx --test lib/pdf-studio/__tests__/*.test.ts",
+    "test:blog": "tsx --conditions=react-server --test lib/blog/__tests__/*.test.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -32,6 +34,10 @@
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-konva": "19.2.2",
+    "server-only": "^0.0.1",
+    "sharp": "^0.34.5",
+    "sql.js": "^1.17.0",
+    "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
@@ -39,6 +45,8 @@
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@types/sharp": "^0.31.1",
+    "@types/sql.js": "^1.16.1",
     "eslint": "^9.0.0",
     "eslint-config-next": "^15.5.0",
     "tsx": "^4.19.0",

@@ -1,0 +1,58 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import PublishButton from "@/components/admin/PublishButton";
+import BlogArticleSections from "@/components/blog/BlogArticleSections";
+import SiteChrome from "@/components/site/SiteChrome";
+import SiteFooter from "@/components/site/SiteFooter";
+import { getPostAdmin } from "@/lib/blog/posts";
+import { SITE_URL } from "@/lib/seo/site";
+import "@/styles/blog.css";
+
+type Props = { params: Promise<{ slug: string }> };
+
+/** Saved post rendered like the public article page (header, body, footer) for review before publish. */
+export default async function AdminPreviewPage({ params }: Props) {
+  const { slug } = await params;
+  const post = await getPostAdmin(slug);
+  if (!post) notFound();
+  const isLive = post.status !== "draft";
+  const url = `${SITE_URL}/blog/${post.slug}`;
+
+  return (
+    <>
+      <SiteChrome />
+      <div className="adm-previewbar">
+        <div className="adm-previewbar-inner">
+          <p>
+            <span className={isLive ? "adm-pill adm-pill--live" : "adm-pill adm-pill--draft"}>
+              {isLive ? "Live" : "Draft"}
+            </span>{" "}
+            {isLive
+              ? "Currently live on the blog. This is how visitors see it."
+              : "Viewing as visitors will see it · not public until you publish."}
+          </p>
+          <div className="adm-actions">
+            <Link href="/admin" className="adm-btn adm-btn--sm adm-btn--quiet">
+              All posts
+            </Link>
+            <Link href={`/admin/posts/${slug}/edit`} className="adm-btn adm-btn--sm adm-btn--quiet">
+              Edit
+            </Link>
+            <PublishButton
+              slug={slug}
+              title={post.title}
+              isLive={isLive}
+              className={isLive ? "adm-btn adm-btn--sm adm-btn--quiet" : "adm-btn adm-btn--sm adm-btn--primary"}
+              redirectTo={isLive ? "/admin" : undefined}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="adm-preview-body">
+        <BlogArticleSections post={post} url={url} />
+      </div>
+      <SiteFooter />
+    </>
+  );
+}

@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, Inter, Sora } from "next/font/google";
 import { ThemeScript } from "@/components/ThemeScript";
-import SiteChrome from "@/components/site/SiteChrome";
-import SiteFooter from "@/components/site/SiteFooter";
+import SiteShell from "@/components/site/SiteShell";
 import { SITE_NAME, SITE_URL, SHORT_NAME } from "@/lib/seo/site";
 
 const sora = Sora({ subsets: ["latin"], display: "swap", variable: "--font-sora" });
@@ -67,9 +66,7 @@ export default function RootLayout({
         <ThemeScript />
       </head>
       <body suppressHydrationWarning>
-        <SiteChrome />
-        {children}
-        <SiteFooter />
+        <SiteShell>{children}</SiteShell>
       </body>
     </html>
   );
