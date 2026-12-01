@@ -9,6 +9,8 @@ import { BLOG_DATA_DIR } from "@/lib/blog/db";
  * They are served by app/media/blog/[file]/route.ts.
  */
 export const BLOG_MEDIA_DIR = path.join(BLOG_DATA_DIR, "blog-media");
+/** Covers shipped in the deployment bundle (read-only on Vercel). */
+export const BUNDLED_BLOG_MEDIA_DIR = path.join(process.cwd(), "data", "blog-media");
 export const MEDIA_URL_PREFIX = "/media/blog/";
 
 const FILE_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*\.(jpg|png|webp)$/;
@@ -23,7 +25,12 @@ const CONTENT_TYPES: Record<string, string> = {
 export function resolveMediaFile(name: string): { filePath: string; contentType: string } | null {
   if (!FILE_RE.test(name)) return null;
   const ext = name.slice(name.lastIndexOf(".") + 1);
-  return { filePath: path.join(BLOG_MEDIA_DIR, name), contentType: CONTENT_TYPES[ext] };
+  const contentType = CONTENT_TYPES[ext];
+  const runtimePath = path.join(BLOG_MEDIA_DIR, name);
+  if (fs.existsSync(runtimePath)) return { filePath: runtimePath, contentType };
+  const bundledPath = path.join(BUNDLED_BLOG_MEDIA_DIR, name);
+  if (fs.existsSync(bundledPath)) return { filePath: bundledPath, contentType };
+  return { filePath: runtimePath, contentType };
 }
 
 /** Saves a cover and returns its public URL. Each save gets a new name, so the URL can be cached forever. */

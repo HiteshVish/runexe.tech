@@ -1,7 +1,8 @@
 import "server-only";
 import fs from "fs";
+import { createRequire } from "module";
 import path from "path";
-import initSqlJs, { type Database, type SqlJsStatic } from "sql.js";
+import type { Database, SqlJsStatic } from "sql.js";
 import { ensureAdminUsersSeeded } from "@/lib/blog/admin-users";
 import { SEED_POSTS } from "@/lib/blog/seed-data";
 import type {
@@ -18,9 +19,22 @@ import type {
   VisualType,
 } from "@/lib/blog/types";
 
+const require = createRequire(import.meta.url);
+
+function defaultBlogDataDir(): string {
+  if (process.env.BLOG_DATA_DIR) return process.env.BLOG_DATA_DIR;
+  // Vercel/AWS Lambda: only /tmp is writable.
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    return path.join("/tmp", "runexe-blog-data");
+  }
+  return path.join(process.cwd(), "data");
+}
+
 /** Holds blog.db and generated cover images. Override with BLOG_DATA_DIR to keep it outside the app folder. */
-export const BLOG_DATA_DIR = process.env.BLOG_DATA_DIR || path.join(process.cwd(), "data");
+export const BLOG_DATA_DIR = defaultBlogDataDir();
 export const BLOG_DB_PATH = path.join(BLOG_DATA_DIR, "blog.db");
+/** Read-only copy shipped with the deployment (used to bootstrap /tmp on serverless). */
+export const BUNDLED_BLOG_DB_PATH = path.join(process.cwd(), "data", "blog.db");
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS posts (
@@ -154,10 +168,22 @@ let dbMtime = 0;
 
 function getSql(): Promise<SqlJsStatic> {
   if (!sqlPromise) {
-    const wasmPath = path.join(process.cwd(), "node_modules", "sql.js", "dist", "sql-wasm.wasm");
-    sqlPromise = initSqlJs({ locateFile: () => wasmPath });
+    // Inline WASM build — no separate sql-wasm.wasm file (Vercel/serverless safe).
+    const initSqlJs = require("sql.js/dist/sql-wasm-inline.js") as (config?: {
+      locateFile?: (file: string) => string;
+    }) => Promise<SqlJsStatic>;
+    sqlPromise = initSqlJs();
   }
   return sqlPromise;
+}
+
+/** On serverless, copy the bundled DB into /tmp once so we can read/write. */
+function ensureRuntimeDbFile(): void {
+  if (fs.existsSync(BLOG_DB_PATH)) return;
+  fs.mkdirSync(BLOG_DATA_DIR, { recursive: true });
+  if (fs.existsSync(BUNDLED_BLOG_DB_PATH)) {
+    fs.copyFileSync(BUNDLED_BLOG_DB_PATH, BLOG_DB_PATH);
+  }
 }
 
 function fileMtime(): number {
@@ -265,6 +291,7 @@ function countPosts(db: Database): number {
 }
 
 async function openDb(): Promise<Database> {
+  ensureRuntimeDbFile();
   const SQL = await getSql();
   const db = fs.existsSync(BLOG_DB_PATH) ? new SQL.Database(fs.readFileSync(BLOG_DB_PATH)) : new SQL.Database();
   const migrated = ensureSchema(db);
