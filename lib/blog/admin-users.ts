@@ -1,5 +1,10 @@
 import "server-only";
 import type { Database } from "sql.js";
+import {
+  DEFAULT_ADMIN_EMAIL,
+  DEFAULT_ADMIN_NAME,
+  DEFAULT_ADMIN_PASSWORD,
+} from "@/lib/blog/admin-defaults";
 import { hashPassword, verifyPassword } from "@/lib/blog/password";
 
 export type AdminUser = {
@@ -75,39 +80,24 @@ export function touchAdminLogin(db: Database, userId: string): void {
 }
 
 /**
- * Ensures at least one admin exists.
- * Seeds from BLOG_ADMIN_EMAIL + BLOG_ADMIN_PASSWORD when the table is empty.
- * Returns true when the DB was modified.
+ * Ensures at least one admin exists in SQLite.
+ * Seeds the built-in default account when the table is empty (no env credentials).
  */
 export function ensureAdminUsersSeeded(db: Database): boolean {
   if (countAdminUsers(db) > 0) return false;
 
-  const email = process.env.BLOG_ADMIN_EMAIL?.trim();
-  const password = process.env.BLOG_ADMIN_PASSWORD;
-  if (!email || !password) {
-    console.warn(
-      "[blog-admin] admin_users is empty and BLOG_ADMIN_EMAIL/PASSWORD are unset — login will fail until a user is seeded.",
-    );
-    return false;
-  }
-
   insertAdminUser(db, {
-    email,
-    password,
-    name: "RunExe Admin",
+    email: DEFAULT_ADMIN_EMAIL,
+    password: DEFAULT_ADMIN_PASSWORD,
+    name: DEFAULT_ADMIN_NAME,
     role: "admin",
   });
-  console.info(`[blog-admin] Seeded admin user ${email.toLowerCase()} into SQLite.`);
+  console.info(`[blog-admin] Seeded default admin user ${DEFAULT_ADMIN_EMAIL} into SQLite admin_users.`);
   return true;
 }
 
-/** Verifies email/password against SQLite. Optionally seeds from env when table is empty. */
-export function authenticateAdminUser(
-  db: Database,
-  email: string,
-  password: string,
-): AdminUser | null {
-  // Late seed if env appeared after first boot with empty table.
+/** Verifies email/password against SQLite admin_users only. */
+export function authenticateAdminUser(db: Database, email: string, password: string): AdminUser | null {
   if (countAdminUsers(db) === 0) {
     ensureAdminUsersSeeded(db);
   }

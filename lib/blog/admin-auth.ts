@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "crypto";
+import { resolveAdminSessionSecret } from "@/lib/blog/admin-defaults";
 import { authenticateAdminUser } from "@/lib/blog/admin-users";
 import { getBlogDb, persistDb } from "@/lib/blog/db";
 import { SESSION_COOKIE } from "@/lib/blog/admin-session";
@@ -10,12 +11,13 @@ const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7;
 
 type SessionPayload = { email: string; exp: number };
 
+/** Login credentials live in SQLite; session signing always has a resolvable secret. */
+export function adminAuthConfigError(): string | null {
+  return null;
+}
+
 function getSecret(): string {
-  const secret = process.env.BLOG_ADMIN_SECRET;
-  if (!secret || secret.length < 16) {
-    throw new Error("BLOG_ADMIN_SECRET must be set (min 16 characters)");
-  }
-  return secret;
+  return resolveAdminSessionSecret();
 }
 
 function sign(payloadB64: string): string {
@@ -74,7 +76,7 @@ export function clearSessionCookieOptions() {
   };
 }
 
-/** Verifies credentials against the SQLite admin_users table (seeded from env when empty). */
+/** Verifies credentials against the SQLite admin_users table only. */
 export async function verifyAdminCredentials(
   email: string,
   password: string,

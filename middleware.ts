@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { resolveAdminSessionSecret } from "@/lib/blog/admin-defaults";
 import { SESSION_COOKIE, verifySessionTokenEdge } from "@/lib/blog/admin-session";
 
 export async function middleware(request: NextRequest) {
@@ -20,7 +21,7 @@ export async function middleware(request: NextRequest) {
   }
 
   const token = request.cookies.get(SESSION_COOKIE)?.value;
-  const secret = process.env.BLOG_ADMIN_SECRET;
+  const secret = resolveAdminSessionSecret(process.env.BLOG_ADMIN_SECRET);
   const ok = await verifySessionTokenEdge(token, secret);
 
   if (ok) {

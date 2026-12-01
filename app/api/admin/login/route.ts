@@ -5,6 +5,8 @@ import {
   sessionCookieOptions,
   verifyAdminCredentials,
 } from "@/lib/blog/admin-auth";
+import { ensureAdminUsersSeeded } from "@/lib/blog/admin-users";
+import { getBlogDb, persistDb } from "@/lib/blog/db";
 
 export async function POST(request: Request) {
   let body: { email?: string; password?: string };
@@ -21,6 +23,9 @@ export async function POST(request: Request) {
   }
 
   try {
+    const db = await getBlogDb();
+    if (ensureAdminUsersSeeded(db)) persistDb(db);
+
     const result = await verifyAdminCredentials(email, password);
     if (!result.ok) {
       return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
@@ -33,7 +38,12 @@ export async function POST(request: Request) {
   } catch (err) {
     console.error("[blog-admin] login failed", err);
     return NextResponse.json(
-      { error: "Admin login is not configured. Set BLOG_ADMIN_SECRET and seed an admin user." },
+      {
+        error:
+          err instanceof Error
+            ? err.message
+            : "Admin login failed on the server. Check that data/blog.db is available and writable.",
+      },
       { status: 503 },
     );
   }
