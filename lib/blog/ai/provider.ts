@@ -1,4 +1,10 @@
 import "server-only";
+import {
+  resolveCfAccountId,
+  resolveCfApiToken,
+  resolveGeminiApiKey,
+  resolveGeminiModelBase,
+} from "@/lib/blog/ai/config";
 
 export class AiError extends Error {
   code?: string;
@@ -13,18 +19,23 @@ export class AiError extends Error {
 }
 
 export function aiConfigError(): string | null {
-  const missing = ["GEMINI_API_KEY", "CF_ACCOUNT_ID", "CF_API_TOKEN"].filter((name) => !process.env[name]);
+  const checks: Array<[string, string]> = [
+    ["GEMINI_API_KEY", resolveGeminiApiKey()],
+    ["CF_ACCOUNT_ID", resolveCfAccountId()],
+    ["CF_API_TOKEN", resolveCfApiToken()],
+  ];
+  const missing = checks.filter(([, value]) => !value).map(([name]) => name);
   return missing.length
-    ? `AI generation is not configured. Add ${missing.join(", ")} to .env.local and restart.`
+    ? `AI generation is not configured. Set ${missing.join(", ")} in lib/blog/ai/config.ts (or env) and redeploy.`
     : null;
 }
 
 export function resolveModel(role: "research" | "writer" | "editor"): string {
-  const base = process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
-  const writer = process.env.GEMINI_WRITER_MODEL || base;
+  const base = resolveGeminiModelBase();
+  const writer = process.env.GEMINI_WRITER_MODEL?.trim() || base;
   if (role === "writer") return writer;
-  if (role === "research") return process.env.GEMINI_RESEARCH_MODEL || writer;
-  return process.env.GEMINI_EDITOR_MODEL || writer;
+  if (role === "research") return process.env.GEMINI_RESEARCH_MODEL?.trim() || writer;
+  return process.env.GEMINI_EDITOR_MODEL?.trim() || writer;
 }
 
 export function redactSecrets(text: string): string {

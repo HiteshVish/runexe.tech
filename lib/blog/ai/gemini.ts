@@ -1,4 +1,5 @@
 import "server-only";
+import { resolveGeminiApiKey } from "@/lib/blog/ai/config";
 import { AiError, postJsonWithRetry, redactSecrets, resolveModel } from "@/lib/blog/ai/provider";
 
 const TIMEOUT_MS = 60_000;
@@ -65,7 +66,7 @@ function errorMessage(data: unknown, status: number): string {
 
 /** Calls Gemini generateContent. Grounding is best-effort and falls back without tools. */
 export async function callGemini(opts: GeminiCallOptions): Promise<GeminiCallResult> {
-  const key = process.env.GEMINI_API_KEY;
+  const key = resolveGeminiApiKey();
   if (!key) throw new AiError("GEMINI_API_KEY is not set.", { code: "CONFIG" });
   const model = resolveModel(opts.role);
 

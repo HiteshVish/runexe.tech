@@ -1,5 +1,6 @@
 import "server-only";
 import sharp from "sharp";
+import { resolveCfAccountId, resolveCfApiToken } from "@/lib/blog/ai/config";
 import { AiError, postJsonWithRetry } from "@/lib/blog/ai/provider";
 import { composeFluxCoverPrompt, metaphorFromTopic } from "@/lib/blog/ai/art-director";
 
@@ -59,8 +60,8 @@ export async function normalizeCoverTo16x9(bytes: Buffer): Promise<{
 
 /** Asks Cloudflare Workers AI for a cover, then normalises to 16:9 WebP. */
 export async function generateCover(subject: string): Promise<GeneratedCover> {
-  const account = process.env.CF_ACCOUNT_ID;
-  const token = process.env.CF_API_TOKEN;
+  const account = resolveCfAccountId();
+  const token = resolveCfApiToken();
   if (!account || !token) throw new AiError("CF_ACCOUNT_ID or CF_API_TOKEN is not set.");
 
   const model = imageModel();

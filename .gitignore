@@ -9,6 +9,7 @@ node_modules/
 .next/
 out/
 .env*.local
+lib/blog/ai/config.secrets.ts
 .vercel
 *.tsbuildinfo
 next-env.d.ts
