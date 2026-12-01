@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 export default function AdminNav() {
   const pathname = usePathname();
   const router = useRouter();
+  const onPosts = pathname === "/admin" || pathname?.startsWith("/admin/posts");
 
   async function logout() {
     await fetch("/api/admin/logout", { method: "POST" });
@@ -16,25 +17,33 @@ export default function AdminNav() {
   return (
     <header className="adm-top">
       <div className="adm-top-inner">
-        <Link href="/admin" className="adm-brand">
-          RunExe <span>Admin</span>
-        </Link>
+        <div className="adm-brand-block">
+          <Link href="/admin" className="adm-brand">
+            RunExe <span>Admin</span>
+          </Link>
+          <span className="adm-brand-sub">Blog workspace</span>
+        </div>
+
         <nav className="adm-nav" aria-label="Admin">
-          <Link href="/admin" className={pathname === "/admin" ? "is-active" : undefined}>
-            Posts
-          </Link>
-          <Link href="/admin/posts/new" className={pathname === "/admin/posts/new" ? "is-active" : undefined}>
-            New post
-          </Link>
-          <Link href="/" target="_blank" rel="noopener noreferrer" className="adm-nav-ext">
-            Back to site
-          </Link>
-          <Link href="/blog" target="_blank" rel="noopener noreferrer" className="adm-nav-ext">
-            View blog
-          </Link>
-          <button type="button" onClick={() => void logout()}>
-            Log out
-          </button>
+          <div className="adm-nav-primary" role="group" aria-label="Workspace">
+            <Link href="/admin" className={onPosts && pathname === "/admin" ? "is-active" : undefined}>
+              Dashboard
+            </Link>
+            <Link href="/admin/posts/new" className={pathname === "/admin/posts/new" ? "is-active" : undefined}>
+              New post
+            </Link>
+          </div>
+          <div className="adm-nav-secondary" role="group" aria-label="Shortcuts">
+            <Link href="/blog" target="_blank" rel="noopener noreferrer" className="adm-nav-ext">
+              View blog
+            </Link>
+            <Link href="/" target="_blank" rel="noopener noreferrer" className="adm-nav-ext">
+              Site
+            </Link>
+            <button type="button" className="adm-nav-logout" onClick={() => void logout()}>
+              Log out
+            </button>
+          </div>
         </nav>
       </div>
     </header>

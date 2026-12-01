@@ -37,6 +37,7 @@ export default function GenerateWithAi() {
   const [coverPreference, setCoverPreference] = useState("auto");
   const [customCoverPrompt, setCustomCoverPrompt] = useState("");
   const [allowWithoutResearch, setAllowWithoutResearch] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [stageIdx, setStageIdx] = useState(0);
   const [error, setError] = useState("");
@@ -105,145 +106,188 @@ export default function GenerateWithAi() {
   }
 
   return (
-    <form
-      className="adm-card adm-gen adm-gen--accent"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void runGenerate(false);
-      }}
-    >
-      <div>
-        <h2 className="adm-gen-title">Generate a researched draft</h2>
-        <p className="adm-hint">
-          Researches the topic when Search is available, writes a structured article, fact-checks it, then creates a
-          cover. Always saved as a draft — nothing goes live until you publish.
-        </p>
+    <section id="adm-generate" className="adm-card adm-gen" aria-labelledby="adm-gen-title">
+      <div className="adm-gen-head">
+        <div>
+          <p className="adm-kicker">AI writer</p>
+          <h2 id="adm-gen-title" className="adm-gen-title">
+            Generate a researched draft
+          </h2>
+          <p className="adm-hint">
+            Researches the topic, writes the article, fact-checks it, then creates a cover. Always saved as a{" "}
+            <strong>draft</strong> — you publish manually.
+          </p>
+        </div>
+        <ul className="adm-gen-badges" aria-label="Pipeline stages">
+          <li>Research</li>
+          <li>Write</li>
+          <li>Fact-check</li>
+          <li>Cover</li>
+        </ul>
       </div>
 
-      <div className="adm-row adm-row--2">
-        <div className="adm-field">
-          <label htmlFor="ai-topic">Topic (optional)</label>
+      <form
+        className="adm-gen-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void runGenerate(false);
+        }}
+      >
+        <div className="adm-field adm-field--lg">
+          <label htmlFor="ai-topic">What should this post be about?</label>
           <input
             id="ai-topic"
             value={topic}
             onChange={(e) => setTopic(e.target.value)}
-            placeholder="e.g. AI workflow vs AI agent for SMEs"
+            placeholder="Leave blank to let AI pick a fresh topic, or type e.g. AI workflow vs AI agent for SMEs"
             maxLength={300}
             disabled={busy}
           />
         </div>
-        <div className="adm-field">
-          <label htmlFor="ai-angle">Angle (optional)</label>
-          <input
-            id="ai-angle"
-            value={angle}
-            onChange={(e) => setAngle(e.target.value)}
-            placeholder="Distinct angle if the topic already exists"
-            maxLength={300}
-            disabled={busy}
-          />
-        </div>
-      </div>
 
-      <div className="adm-row adm-row--3">
-        <div className="adm-field">
-          <label htmlFor="ai-audience">Audience</label>
-          <input
-            id="ai-audience"
-            value={audience}
-            onChange={(e) => setAudience(e.target.value)}
-            placeholder="Founders, ops leaders…"
-            disabled={busy}
-          />
-        </div>
-        <div className="adm-field">
-          <label htmlFor="ai-region">Region</label>
-          <select id="ai-region" value={region} onChange={(e) => setRegion(e.target.value)} disabled={busy}>
-            <option value="india">India</option>
-            <option value="global">Global</option>
-            <option value="custom">Custom / other</option>
-          </select>
-        </div>
-        <div className="adm-field">
-          <label htmlFor="ai-depth">Research depth</label>
-          <select
-            id="ai-depth"
-            value={researchDepth}
-            onChange={(e) => setResearchDepth(e.target.value as "standard" | "deep")}
-            disabled={busy}
-          >
-            <option value="standard">Standard</option>
-            <option value="deep">Deep</option>
-          </select>
-        </div>
-      </div>
-
-      <div className="adm-row adm-row--2">
-        <div className="adm-field">
-          <label htmlFor="ai-cover-pref">Cover preference</label>
-          <select
-            id="ai-cover-pref"
-            value={coverPreference}
-            onChange={(e) => setCoverPreference(e.target.value)}
-            disabled={busy}
-          >
-            <option value="auto">Auto</option>
-            <option value="editorial-concept">Editorial concept</option>
-            <option value="workflow">Workflow</option>
-            <option value="before-after">Before / after</option>
-            <option value="custom">Custom prompt</option>
-          </select>
-        </div>
-        <div className="adm-field">
-          <label htmlFor="ai-cover-prompt">Custom cover prompt</label>
-          <input
-            id="ai-cover-prompt"
-            value={customCoverPrompt}
-            onChange={(e) => setCustomCoverPrompt(e.target.value)}
-            placeholder="Primary visual instruction (optional)"
-            disabled={busy}
-          />
-        </div>
-      </div>
-
-      <label className="adm-check">
-        <input
-          type="checkbox"
-          checked={allowWithoutResearch}
-          onChange={(e) => setAllowWithoutResearch(e.target.checked)}
-          disabled={busy}
-        />
-        Allow draft if live web research is unavailable (recommended — still fact-checked and never auto-published)
-      </label>
-
-      <div className="adm-gen-row">
-        <button type="submit" className="adm-btn adm-btn--primary" disabled={busy}>
-          {busy ? "Generating…" : "Generate researched draft"}
-        </button>
-      </div>
-
-      {busy ? (
-        <p className="adm-hint" role="status">
-          {STAGES[stageIdx]}… This usually takes 30–90 seconds. Keep this page open.
-        </p>
-      ) : null}
-      {summary ? <p className="adm-hint">{summary}</p> : null}
-      {error ? (
-        <div className="adm-err" role="alert" style={{ marginBottom: 0 }}>
-          <p style={{ margin: 0 }}>{error}</p>
-          {canRetryWithoutResearch ? (
-            <button
-              type="button"
-              className="adm-btn adm-btn--primary"
-              style={{ marginTop: 12 }}
+        <div className="adm-row adm-row--2">
+          <div className="adm-field">
+            <label htmlFor="ai-angle">Angle (optional)</label>
+            <input
+              id="ai-angle"
+              value={angle}
+              onChange={(e) => setAngle(e.target.value)}
+              placeholder="Use if a similar post already exists"
+              maxLength={300}
               disabled={busy}
-              onClick={() => void runGenerate(true)}
-            >
-              Generate draft without live research
-            </button>
-          ) : null}
+            />
+          </div>
+          <div className="adm-field">
+            <label htmlFor="ai-audience">Audience</label>
+            <input
+              id="ai-audience"
+              value={audience}
+              onChange={(e) => setAudience(e.target.value)}
+              placeholder="Founders, ops leaders…"
+              disabled={busy}
+            />
+          </div>
         </div>
-      ) : null}
-    </form>
+
+        <button
+          type="button"
+          className="adm-gen-toggle"
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((v) => !v)}
+          disabled={busy}
+        >
+          {showAdvanced ? "Hide" : "Show"} advanced options
+        </button>
+
+        {showAdvanced ? (
+          <div className="adm-gen-advanced">
+            <div className="adm-row adm-row--3">
+              <div className="adm-field">
+                <label htmlFor="ai-region">Region</label>
+                <select id="ai-region" value={region} onChange={(e) => setRegion(e.target.value)} disabled={busy}>
+                  <option value="india">India</option>
+                  <option value="global">Global</option>
+                  <option value="custom">Custom / other</option>
+                </select>
+              </div>
+              <div className="adm-field">
+                <label htmlFor="ai-depth">Research depth</label>
+                <select
+                  id="ai-depth"
+                  value={researchDepth}
+                  onChange={(e) => setResearchDepth(e.target.value as "standard" | "deep")}
+                  disabled={busy}
+                >
+                  <option value="standard">Standard</option>
+                  <option value="deep">Deep</option>
+                </select>
+              </div>
+              <div className="adm-field">
+                <label htmlFor="ai-cover-pref">Cover style</label>
+                <select
+                  id="ai-cover-pref"
+                  value={coverPreference}
+                  onChange={(e) => setCoverPreference(e.target.value)}
+                  disabled={busy}
+                >
+                  <option value="auto">Auto</option>
+                  <option value="editorial-concept">Editorial concept</option>
+                  <option value="workflow">Workflow</option>
+                  <option value="before-after">Before / after</option>
+                  <option value="custom">Custom prompt</option>
+                </select>
+              </div>
+            </div>
+            <div className="adm-field">
+              <label htmlFor="ai-cover-prompt">Custom cover prompt</label>
+              <input
+                id="ai-cover-prompt"
+                value={customCoverPrompt}
+                onChange={(e) => setCustomCoverPrompt(e.target.value)}
+                placeholder="Describe the visual metaphor (no text in the image)"
+                disabled={busy}
+              />
+            </div>
+            <label className="adm-check">
+              <input
+                type="checkbox"
+                checked={allowWithoutResearch}
+                onChange={(e) => setAllowWithoutResearch(e.target.checked)}
+                disabled={busy}
+              />
+              Allow draft if live web research is unavailable (recommended)
+            </label>
+          </div>
+        ) : (
+          <label className="adm-check adm-check--compact">
+            <input
+              type="checkbox"
+              checked={allowWithoutResearch}
+              onChange={(e) => setAllowWithoutResearch(e.target.checked)}
+              disabled={busy}
+            />
+            Allow draft if live research is unavailable
+          </label>
+        )}
+
+        <div className="adm-gen-footer">
+          <button type="submit" className="adm-btn adm-btn--primary adm-btn--lg" disabled={busy}>
+            {busy ? "Generating…" : "Generate researched draft"}
+          </button>
+          <p className="adm-hint">Usually 30–90 seconds. Keep this tab open.</p>
+        </div>
+
+        {busy ? (
+          <div className="adm-progress" role="status" aria-live="polite">
+            <div className="adm-progress-track">
+              <div
+                className="adm-progress-fill"
+                style={{ width: `${Math.max(8, ((stageIdx + 1) / STAGES.length) * 100)}%` }}
+              />
+            </div>
+            <p className="adm-hint">
+              <strong>{STAGES[stageIdx]}</strong> — step {stageIdx + 1} of {STAGES.length}
+            </p>
+          </div>
+        ) : null}
+        {summary ? <p className="adm-note">{summary}</p> : null}
+        {error ? (
+          <div className="adm-err" role="alert">
+            <p style={{ margin: 0 }}>{error}</p>
+            {canRetryWithoutResearch ? (
+              <button
+                type="button"
+                className="adm-btn adm-btn--primary"
+                style={{ marginTop: 12 }}
+                disabled={busy}
+                onClick={() => void runGenerate(true)}
+              >
+                Generate draft without live research
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+      </form>
+    </section>
   );
 }

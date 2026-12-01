@@ -20,12 +20,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Email and password required" }, { status: 400 });
   }
 
-  if (!verifyAdminCredentials(email, password)) {
-    return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
-  }
+  try {
+    const result = await verifyAdminCredentials(email, password);
+    if (!result.ok) {
+      return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
+    }
 
-  const token = createSessionToken(email);
-  const res = NextResponse.json({ ok: true });
-  res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions());
-  return res;
+    const token = createSessionToken(result.email);
+    const res = NextResponse.json({ ok: true, email: result.email, name: result.name });
+    res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions());
+    return res;
+  } catch (err) {
+    console.error("[blog-admin] login failed", err);
+    return NextResponse.json(
+      { error: "Admin login is not configured. Set BLOG_ADMIN_SECRET and seed an admin user." },
+      { status: 503 },
+    );
+  }
 }

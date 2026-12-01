@@ -1,5 +1,7 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "crypto";
+import { authenticateAdminUser } from "@/lib/blog/admin-users";
+import { getBlogDb, persistDb } from "@/lib/blog/db";
 import { SESSION_COOKIE } from "@/lib/blog/admin-session";
 
 export { SESSION_COOKIE } from "@/lib/blog/admin-session";
@@ -72,19 +74,14 @@ export function clearSessionCookieOptions() {
   };
 }
 
-function safeEqual(a: string, b: string): boolean {
-  const ba = Buffer.from(a);
-  const bb = Buffer.from(b);
-  if (ba.length !== bb.length) {
-    timingSafeEqual(ba, ba);
-    return false;
-  }
-  return timingSafeEqual(ba, bb);
-}
-
-export function verifyAdminCredentials(email: string, password: string): boolean {
-  const expectedEmail = process.env.BLOG_ADMIN_EMAIL;
-  const expectedPassword = process.env.BLOG_ADMIN_PASSWORD;
-  if (!expectedEmail || !expectedPassword) return false;
-  return safeEqual(email.trim(), expectedEmail) && safeEqual(password, expectedPassword);
+/** Verifies credentials against the SQLite admin_users table (seeded from env when empty). */
+export async function verifyAdminCredentials(
+  email: string,
+  password: string,
+): Promise<{ ok: true; email: string; name: string } | { ok: false }> {
+  const db = await getBlogDb();
+  const user = authenticateAdminUser(db, email, password);
+  if (!user) return { ok: false };
+  persistDb(db);
+  return { ok: true, email: user.email, name: user.name };
 }

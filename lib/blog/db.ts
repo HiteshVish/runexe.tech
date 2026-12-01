@@ -2,6 +2,7 @@ import "server-only";
 import fs from "fs";
 import path from "path";
 import initSqlJs, { type Database, type SqlJsStatic } from "sql.js";
+import { ensureAdminUsersSeeded } from "@/lib/blog/admin-users";
 import { SEED_POSTS } from "@/lib/blog/seed-data";
 import type {
   BlogCategory,
@@ -67,6 +68,17 @@ CREATE TABLE IF NOT EXISTS generation_runs (
   brief_json TEXT,
   quality_json TEXT
 );
+
+CREATE TABLE IF NOT EXISTS admin_users (
+  id TEXT PRIMARY KEY NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'admin',
+  created_at TEXT NOT NULL,
+  last_login_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_users_email ON admin_users(email);
 `;
 
 const ADDITIVE_COLUMNS: Array<{ name: string; ddl: string }> = [
@@ -256,10 +268,11 @@ async function openDb(): Promise<Database> {
   const SQL = await getSql();
   const db = fs.existsSync(BLOG_DB_PATH) ? new SQL.Database(fs.readFileSync(BLOG_DB_PATH)) : new SQL.Database();
   const migrated = ensureSchema(db);
+  const usersSeeded = ensureAdminUsersSeeded(db);
 
   if (countPosts(db) === 0) {
     seedPosts(db);
-  } else if (migrated) {
+  } else if (migrated || usersSeeded) {
     persistDb(db);
   }
 

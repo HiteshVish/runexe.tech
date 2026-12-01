@@ -19,9 +19,8 @@ export default async function AdminPreviewPage({ params }: Props) {
   const url = `${SITE_URL}/blog/${post.slug}`;
 
   return (
-    <>
-      <SiteChrome />
-      <div className="adm-previewbar">
+    <div className="adm-preview-shell">
+      <div className="adm-previewbar" role="region" aria-label="Draft preview controls">
         <div className="adm-previewbar-inner">
           <p>
             <span className={isLive ? "adm-pill adm-pill--live" : "adm-pill adm-pill--draft"}>
@@ -29,7 +28,7 @@ export default async function AdminPreviewPage({ params }: Props) {
             </span>{" "}
             {isLive
               ? "Currently live on the blog. This is how visitors see it."
-              : "Viewing as visitors will see it · not public until you publish."}
+              : "Preview only — not public until you publish."}
           </p>
           <div className="adm-actions">
             <Link href="/admin" className="adm-btn adm-btn--sm adm-btn--quiet">
@@ -49,10 +48,11 @@ export default async function AdminPreviewPage({ params }: Props) {
         </div>
       </div>
 
+      <SiteChrome />
       <div className="adm-preview-body">
         <BlogArticleSections post={post} url={url} />
       </div>
       <SiteFooter />
-    </>
+    </div>
   );
 }
