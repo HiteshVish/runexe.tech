@@ -45,6 +45,8 @@ export type GenerateInput = {
 
 export type GenerateOutput = {
   slug: string;
+  /** Full draft — used by the browser handoff when serverless DB instances diverge. */
+  post: BlogPost;
   generationId: string;
   warning?: string;
   researchStatus?: string;
@@ -305,6 +307,7 @@ export async function runEditorialPipeline(input: GenerateInput): Promise<Genera
 
     return {
       slug,
+      post: parsed.post,
       generationId,
       warning: warnings[0],
       researchStatus: research.brief.researchStatus,

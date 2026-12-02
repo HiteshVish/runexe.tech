@@ -2,7 +2,7 @@ import "server-only";
 import { createHmac, timingSafeEqual } from "crypto";
 import { resolveAdminSessionSecret } from "@/lib/blog/admin-defaults";
 import { authenticateAdminUser } from "@/lib/blog/admin-users";
-import { getBlogDb, persistDb } from "@/lib/blog/db";
+import { getBlogDb, persistDbAndSync } from "@/lib/blog/db";
 import { SESSION_COOKIE } from "@/lib/blog/admin-session";
 
 export { SESSION_COOKIE } from "@/lib/blog/admin-session";
@@ -84,6 +84,6 @@ export async function verifyAdminCredentials(
   const db = await getBlogDb();
   const user = authenticateAdminUser(db, email, password);
   if (!user) return { ok: false };
-  persistDb(db);
+  await persistDbAndSync(db);
   return { ok: true, email: user.email, name: user.name };
 }

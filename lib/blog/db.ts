@@ -4,6 +4,7 @@ import { createRequire } from "module";
 import path from "path";
 import type { Database, SqlJsStatic } from "sql.js";
 import { ensureAdminUsersSeeded } from "@/lib/blog/admin-users";
+import { pullRemoteBlogDb, pushRemoteBlogDb } from "@/lib/blog/remote-db";
 import { SEED_POSTS } from "@/lib/blog/seed-data";
 import type {
   BlogCategory,
@@ -165,6 +166,9 @@ let sqlPromise: Promise<SqlJsStatic> | null = null;
 let dbPromise: Promise<Database> | null = null;
 /** mtime of blog.db that the in-memory copy was loaded from or last written to. */
 let dbMtime = 0;
+/** When the in-memory DB was opened (serverless TTL refresh). */
+let dbOpenedAt = 0;
+const SERVERLESS_DB_TTL_MS = 2_000;
 
 function getSql(): Promise<SqlJsStatic> {
   if (!sqlPromise) {
@@ -177,10 +181,20 @@ function getSql(): Promise<SqlJsStatic> {
   return sqlPromise;
 }
 
-/** On serverless, copy the bundled DB into /tmp once so we can read/write. */
-function ensureRuntimeDbFile(): void {
-  if (fs.existsSync(BLOG_DB_PATH)) return;
+/**
+ * On serverless, prefer the shared remote DB (Cloudflare KV), then fall back to the
+ * bundled copy in the deployment. Local /tmp alone is not shared across Vercel instances.
+ */
+async function ensureRuntimeDbFile(): Promise<void> {
   fs.mkdirSync(BLOG_DATA_DIR, { recursive: true });
+
+  const remote = await pullRemoteBlogDb();
+  if (remote) {
+    fs.writeFileSync(BLOG_DB_PATH, remote);
+    return;
+  }
+
+  if (fs.existsSync(BLOG_DB_PATH)) return;
   if (fs.existsSync(BUNDLED_BLOG_DB_PATH)) {
     fs.copyFileSync(BUNDLED_BLOG_DB_PATH, BLOG_DB_PATH);
   }
@@ -196,10 +210,20 @@ function fileMtime(): number {
 
 export function persistDb(db: Database): void {
   fs.mkdirSync(BLOG_DATA_DIR, { recursive: true });
+  const bytes = Buffer.from(db.export());
   const tmp = `${BLOG_DB_PATH}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, Buffer.from(db.export()));
+  fs.writeFileSync(tmp, bytes);
   fs.renameSync(tmp, BLOG_DB_PATH);
   dbMtime = fileMtime();
+}
+
+export async function persistDbAndSync(db: Database): Promise<void> {
+  persistDb(db);
+  const bytes = fs.readFileSync(BLOG_DB_PATH);
+  const ok = await pushRemoteBlogDb(bytes);
+  if (!ok && (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)) {
+    console.warn("[blog-db] Remote sync skipped/failed — drafts may 404 on other serverless instances.");
+  }
 }
 
 function parseJson<T>(raw: string | null | undefined): T | undefined {
@@ -291,7 +315,7 @@ function countPosts(db: Database): number {
 }
 
 async function openDb(): Promise<Database> {
-  ensureRuntimeDbFile();
+  await ensureRuntimeDbFile();
   const SQL = await getSql();
   const db = fs.existsSync(BLOG_DB_PATH) ? new SQL.Database(fs.readFileSync(BLOG_DB_PATH)) : new SQL.Database();
   const migrated = ensureSchema(db);
@@ -299,24 +323,31 @@ async function openDb(): Promise<Database> {
 
   if (countPosts(db) === 0) {
     seedPosts(db);
+    await persistDbAndSync(db);
   } else if (migrated || usersSeeded) {
-    persistDb(db);
+    await persistDbAndSync(db);
   }
 
   return db;
 }
 
 export function getBlogDb(): Promise<Database> {
+  const serverless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
   const mtime = fileMtime();
-  if (!dbPromise || mtime !== dbMtime) {
+  const stale = serverless && Date.now() - dbOpenedAt > SERVERLESS_DB_TTL_MS;
+  if (!dbPromise || mtime !== dbMtime || stale) {
     dbMtime = mtime;
-    dbPromise = openDb();
+    dbPromise = openDb().then((db) => {
+      dbOpenedAt = Date.now();
+      return db;
+    });
   }
   return dbPromise;
 }
 
 export function resetBlogDbCache(): void {
   dbPromise = null;
+  dbOpenedAt = 0;
 }
 
 export function rowToPost(row: PostRow): BlogPost {
@@ -541,7 +572,7 @@ export async function withBlogMutation<T>(fn: (db: Database) => T): Promise<T> {
   const db = await getBlogDb();
   try {
     const result = fn(db);
-    persistDb(db);
+    await persistDbAndSync(db);
     return result;
   } catch (err) {
     resetBlogDbCache();

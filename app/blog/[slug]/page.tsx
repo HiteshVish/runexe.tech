@@ -46,7 +46,7 @@ export default async function BlogPostPage({ params }: Props) {
       url,
       headline: post.title,
       description: post.excerpt,
-      image: `${SITE_URL}${post.cover}`,
+      image: post.cover.startsWith("data:") || post.cover.startsWith("http") ? post.cover : `${SITE_URL}${post.cover}`,
       datePublished: post.date,
       dateModified: post.date,
       articleSection: post.category,

@@ -2,6 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { draftHandoffKey } from "@/lib/blog/draft-handoff";
+import type { BlogPost } from "@/lib/blog/types";
 
 const STAGES = [
   "Starting",
@@ -15,6 +17,7 @@ const STAGES = [
 
 type GenerateResponse = {
   slug?: string;
+  post?: BlogPost;
   warning?: string;
   warnings?: string[];
   researchStatus?: string;
@@ -84,6 +87,13 @@ export default function GenerateWithAi() {
         return;
       }
       setStageIdx(STAGES.length - 1);
+      if (data.post) {
+        try {
+          sessionStorage.setItem(draftHandoffKey(data.slug), JSON.stringify(data.post));
+        } catch {
+          // Quota / private mode — remote DB sync is the backup.
+        }
+      }
       const bits = [
         data.researchStatus ? `Research: ${data.researchStatus}` : null,
         data.qualityStatus ? `Quality: ${data.qualityStatus}${data.qualityScore != null ? ` (${data.qualityScore})` : ""}` : null,

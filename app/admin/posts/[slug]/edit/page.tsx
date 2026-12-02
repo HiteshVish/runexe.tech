@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import EditPostClientFallback from "@/components/admin/EditPostClientFallback";
 import PostForm from "@/components/admin/PostForm";
 import { getPostAdmin } from "@/lib/blog/posts";
 
@@ -12,7 +12,13 @@ export default async function AdminEditPostPage({ params, searchParams }: Props)
   const { slug } = await params;
   const { generated } = await searchParams;
   const post = await getPostAdmin(slug);
-  if (!post) notFound();
+
+  // On Vercel, generate may finish on another instance before remote DB sync is visible.
+  // Fall back to the browser handoff instead of a hard 404.
+  if (!post) {
+    return <EditPostClientFallback slug={slug} generated={generated} />;
+  }
+
   const isDraft = post.status === "draft";
 
   return (

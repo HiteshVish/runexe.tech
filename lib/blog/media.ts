@@ -35,6 +35,11 @@ export function resolveMediaFile(name: string): { filePath: string; contentType:
 
 /** Saves a cover and returns its public URL. Each save gets a new name, so the URL can be cached forever. */
 export function saveCover(slug: string, bytes: Buffer, ext: "jpg" | "png" | "webp"): string {
+  // On Vercel /tmp files are not shared across instances — embed the image so it survives with the DB.
+  if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
+    const mime = ext === "jpg" ? "image/jpeg" : ext === "png" ? "image/png" : "image/webp";
+    return `data:${mime};base64,${bytes.toString("base64")}`;
+  }
   fs.mkdirSync(BLOG_MEDIA_DIR, { recursive: true });
   const name = `${slug}-${Date.now().toString(36)}.${ext}`;
   fs.writeFileSync(path.join(BLOG_MEDIA_DIR, name), bytes);

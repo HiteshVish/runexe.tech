@@ -6,7 +6,7 @@ import {
   verifyAdminCredentials,
 } from "@/lib/blog/admin-auth";
 import { ensureAdminUsersSeeded } from "@/lib/blog/admin-users";
-import { getBlogDb, persistDb } from "@/lib/blog/db";
+import { getBlogDb, persistDbAndSync } from "@/lib/blog/db";
 
 export async function POST(request: Request) {
   let body: { email?: string; password?: string };
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
 
   try {
     const db = await getBlogDb();
-    if (ensureAdminUsersSeeded(db)) persistDb(db);
+    if (ensureAdminUsersSeeded(db)) await persistDbAndSync(db);
 
     const result = await verifyAdminCredentials(email, password);
     if (!result.ok) {

@@ -68,6 +68,7 @@ export async function POST(request: Request) {
     return NextResponse.json(
       {
         slug: result.slug,
+        post: result.post,
         generationId: result.generationId,
         warning: result.warning,
         researchStatus: result.researchStatus,
