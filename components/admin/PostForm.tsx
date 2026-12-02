@@ -81,6 +81,12 @@ export default function PostForm({ initial, mode, originalSlug }: Props) {
           <CoverTools
             cover={post.cover}
             slug={mode === "edit" ? originalSlug : undefined}
+            draft={{
+              title: post.title,
+              excerpt: post.excerpt,
+              coverConcept: post.coverConcept,
+              imagePrompt: post.imagePrompt,
+            }}
             onCover={(update) =>
               setPost((p) => {
                 if (typeof update === "string") return { ...p, cover: update };

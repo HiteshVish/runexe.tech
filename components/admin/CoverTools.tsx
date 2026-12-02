@@ -11,17 +11,33 @@ type CoverUpdate = {
   coverMeta?: CoverMeta;
 };
 
+type DraftContext = {
+  title: string;
+  excerpt: string;
+  coverConcept?: string;
+  imagePrompt?: string;
+};
+
 type Props = {
   cover: string;
   /** Slug the post is saved under. Without it (a new, unsaved post) the cover cannot be generated yet. */
   slug?: string;
+  /** Used when the serverless DB instance doesn't have the draft yet. */
+  draft?: DraftContext;
   onCover: (update: string | CoverUpdate) => void;
 };
 
-const IMAGE_RE = /\.(jpe?g|png|webp|avif|gif)$/i;
+function hasCoverPreview(cover: string): boolean {
+  if (!cover.trim()) return false;
+  if (cover.startsWith("data:image/")) return true;
+  if (cover.startsWith("http://") || cover.startsWith("https://") || cover.startsWith("/")) {
+    return /\.(jpe?g|png|webp|avif|gif)(\?.*)?$/i.test(cover) || cover.includes("/media/");
+  }
+  return false;
+}
 
 /** Cover thumbnail plus "Regenerate cover with AI" for the post editor. */
-export default function CoverTools({ cover, slug, onCover }: Props) {
+export default function CoverTools({ cover, slug, draft, onCover }: Props) {
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +51,13 @@ export default function CoverTools({ cover, slug, onCover }: Props) {
       const res = await fetch(`/api/admin/posts/${encodeURIComponent(slug)}/cover`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({
+          prompt,
+          title: draft?.title,
+          excerpt: draft?.excerpt,
+          coverConcept: draft?.coverConcept,
+          imagePrompt: draft?.imagePrompt,
+        }),
       });
       const data = (await res.json().catch(() => ({}))) as CoverUpdate & { error?: string };
       if (!res.ok || !data.cover) {
@@ -59,7 +81,7 @@ export default function CoverTools({ cover, slug, onCover }: Props) {
 
   return (
     <div className="adm-cover">
-      {IMAGE_RE.test(cover) ? (
+      {hasCoverPreview(cover) ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={cover} alt="Current cover" className="adm-cover-thumb" />
       ) : (
