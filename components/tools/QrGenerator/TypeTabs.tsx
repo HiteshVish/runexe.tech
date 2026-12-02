@@ -13,23 +13,18 @@ type Props = {
 export default function TypeTabs({ type, showMore, onChange, onToggleMore }: Props) {
   const tabs = showMore ? MORE_QR_TYPES : MAIN_QR_TYPES;
   return (
-  <div>
+    <div>
+      <p className="qr-section-title">Payload type</p>
       <div className="qr-tabs" role="group" aria-label="QR code type">
         {tabs.map((t) => (
-          <button
-            key={t}
-            type="button"
-            aria-pressed={type === t}
-            onClick={() => onChange(t)}
-          >
+          <button key={t} type="button" aria-pressed={type === t} onClick={() => onChange(t)}>
             {QR_TYPE_LABELS[t]}
           </button>
         ))}
       </div>
       <button
         type="button"
-        className="dt-btn"
-        style={{ fontSize: "0.8rem", marginBottom: 4 }}
+        className="dt-btn qr-more-types"
         onClick={() => {
           const next = !showMore;
           onToggleMore(next);

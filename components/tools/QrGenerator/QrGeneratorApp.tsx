@@ -175,9 +175,8 @@ export default function QrGeneratorApp({
         <DevToolHeader
           title={headerTitle}
           lead={headerLead}
-          badges={["Runs in your browser", "Nothing is uploaded", "No signup"]}
+          badges={["100% client-side", "Nothing is uploaded", "No signup"]}
         />
-        <p className="qr-privacy">Runs in your browser. Nothing is uploaded or stored.</p>
         <StepsExplainer />
         <div className="qr-layout">
           <div className="dt-panel">
@@ -199,6 +198,7 @@ export default function QrGeneratorApp({
               errors={errors}
               warnings={warnings}
               previewBg={renderedBg}
+              meta={`${custom.size} px · ${logo ? "H" : custom.ecc}`}
             />
             <DownloadBar
               disabled={!canDownload}

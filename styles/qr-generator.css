@@ -1,10 +1,42 @@
 @import "./dev-tools.css";
 
-.qr-page .qr-privacy {
-  margin: 0 0 18px;
-  font-size: 0.84rem;
-  color: var(--dt-ok);
-  font-weight: 600;
+/* Local QR tokens — do not depend on home/invoice --bg-warm */
+.qr-page {
+  --qr-stage-bg: color-mix(in srgb, var(--ink) 4%, var(--bg));
+  --qr-surface: var(--bg-2);
+  --qr-chip-bg: var(--bg);
+}
+
+html[data-theme="dark"] .qr-page {
+  --qr-stage-bg: color-mix(in srgb, var(--ink) 6%, var(--bg-2));
+}
+
+/* Override shared dt-input 110px width inside this tool */
+.qr-page .dt-field .dt-input,
+.qr-page .dt-field select.dt-input,
+.qr-page .dt-field textarea.dt-input,
+.qr-page .dt-field input[type="file"].dt-input {
+  width: 100%;
+  max-width: 100%;
+}
+
+.qr-page .dt-field input[type="color"].dt-input {
+  width: 100%;
+  height: 42px;
+  padding: 4px;
+  cursor: pointer;
+}
+
+.qr-page .dt-field textarea.dt-input {
+  min-height: 120px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.qr-page .dt-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .qr-steps {
@@ -24,6 +56,7 @@
   padding: 12px 14px;
   font-size: 0.82rem;
   color: var(--ink-60);
+  background: color-mix(in srgb, var(--bg-2) 85%, var(--bg));
 }
 .qr-step strong {
   display: block;
@@ -42,6 +75,9 @@
   .qr-layout {
     grid-template-columns: 1fr;
   }
+  .qr-preview-panel {
+    position: static;
+  }
 }
 
 .qr-preview-panel {
@@ -49,45 +85,93 @@
   top: 16px;
 }
 
+/* Type tabs — solid crimson when active */
 .qr-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-bottom: 14px;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 .qr-tabs button {
+  font-family: inherit;
   font-size: 0.78rem;
-  padding: 8px 12px;
+  font-weight: 600;
+  padding: 8px 14px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--qr-chip-bg);
   color: var(--ink-60);
   cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, transform 0.12s;
 }
-.qr-page .ic-chips {
+.qr-tabs button:hover {
+  border-color: var(--crimson);
+  color: var(--crimson);
+}
+.qr-tabs button[aria-pressed="true"] {
+  border-color: var(--crimson);
+  color: #fff;
+  background: var(--crimson);
+}
+.qr-tabs button:active {
+  transform: translateY(1px);
+}
+
+.qr-more-types {
+  font-size: 0.8rem;
+  margin-bottom: 8px;
+  align-self: flex-start;
+}
+
+/* Style settings row + chips */
+.qr-row2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 480px) {
+  .qr-row2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.qr-style-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 480px) {
+  .qr-style-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.qr-chips {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 10px;
+  margin: 4px 0 8px;
 }
-.qr-page .ic-chip {
+.qr-chip {
+  font-family: inherit;
   font-size: 0.76rem;
-  padding: 6px 12px;
+  font-weight: 600;
+  padding: 7px 13px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: var(--bg);
+  background: var(--qr-chip-bg);
   cursor: pointer;
   color: var(--ink-60);
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 }
-.qr-page .ic-chip:hover {
+.qr-chip:hover {
   border-color: var(--crimson);
   color: var(--crimson);
 }
-
-.qr-tabs button[aria-pressed="true"] {
+.qr-chip[aria-pressed="true"] {
   border-color: var(--crimson);
-  color: var(--crimson);
-  background: color-mix(in srgb, var(--crimson) 8%, var(--bg));
+  background: var(--crimson);
+  color: #fff;
 }
 
 .qr-section-title {
@@ -96,7 +180,7 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ink-40);
-  margin: 16px 0 8px;
+  margin: 18px 0 10px;
 }
 .qr-section-title:first-child {
   margin-top: 0;
@@ -119,36 +203,95 @@
   background: color-mix(in srgb, var(--crimson) 6%, var(--bg));
 }
 
+/* Preview stage */
+.qr-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 4px;
+}
+.qr-preview-head .qr-section-title {
+  margin: 0;
+}
+.qr-preview-meta {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--ink-40);
+  letter-spacing: 0.02em;
+}
+.qr-preview-status {
+  margin: 0 0 12px;
+  min-height: 1.35em;
+}
+.qr-preview-status.ok {
+  color: var(--dt-ok);
+}
+.qr-preview-status.err {
+  color: var(--crimson);
+}
+
 .qr-preview-box {
   border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 20px;
-  background: var(--bg-warm);
-  min-height: 280px;
+  border-radius: 16px;
+  padding: 28px 24px;
+  background: var(--qr-stage-bg);
+  min-height: 300px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.qr-preview-box.is-ready {
+  /* Dynamic QR bg applied inline; keep a soft frame */
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent),
+    0 12px 40px -28px rgba(0, 0, 0, 0.35);
 }
 
 .qr-preview-box canvas {
   max-width: 100%;
   height: auto;
   image-rendering: pixelated;
+  border-radius: 4px;
+}
+.qr-preview-box canvas.is-hidden {
+  display: none;
+}
+.qr-preview-box canvas.is-visible {
+  display: block;
 }
 
 .qr-preview-empty {
   font-size: 0.88rem;
   color: var(--ink-60);
-  max-width: 260px;
+  max-width: 280px;
+  line-height: 1.5;
+  margin: 0;
 }
 
 .qr-dl {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
+}
+.qr-dl .dt-btn.primary {
+  flex: 1 1 100%;
+  justify-content: center;
+  text-align: center;
+}
+.qr-dl .dt-btn:not(.primary) {
+  flex: 1 1 calc(50% - 4px);
+  min-width: 120px;
+  background: var(--bg);
+}
+.qr-dl .dt-btn:not(.primary):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--crimson) 6%, var(--bg));
 }
 
 .qr-landing-nav {
@@ -171,6 +314,9 @@
   color: var(--crimson);
   text-decoration: none;
 }
+.qr-landing-nav a:hover {
+  text-decoration: underline;
+}
 .qr-landing-nav a[aria-current="page"] {
   font-weight: 600;
   text-decoration: underline;
@@ -188,10 +334,17 @@
 }
 
 .qr-pw-toggle button {
+  font-family: inherit;
   font-size: 0.76rem;
+  font-weight: 600;
   padding: 4px 10px;
   border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--bg);
+  color: var(--ink-60);
   cursor: pointer;
+}
+.qr-pw-toggle button:hover {
+  border-color: var(--crimson);
+  color: var(--crimson);
 }

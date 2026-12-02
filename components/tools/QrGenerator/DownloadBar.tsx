@@ -30,12 +30,12 @@ export default function DownloadBar({
       <button type="button" className="dt-btn" disabled={disabled} onClick={onClipboard}>
         Copy image
       </button>
-      {showShopSign && onShopSign && (
+      {showShopSign && onShopSign ? (
         <button type="button" className="dt-btn" disabled={disabled} onClick={onShopSign}>
           Printable shop sign (PNG)
         </button>
-      )}
-      {clipboardOk === false && <span className="qr-hint">Clipboard not supported in this browser.</span>}
+      ) : null}
+      {clipboardOk === false ? <span className="qr-hint">Clipboard not supported in this browser.</span> : null}
     </div>
   );
 }
