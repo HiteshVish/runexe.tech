@@ -26,7 +26,7 @@ export function aiConfigError(): string | null {
   ];
   const missing = checks.filter(([, value]) => !value).map(([name]) => name);
   return missing.length
-    ? `AI generation is not configured. Set ${missing.join(", ")} in lib/blog/ai/config.ts (or env) and redeploy.`
+    ? `AI generation is not configured. Missing ${missing.join(", ")}.`
     : null;
 }
 
