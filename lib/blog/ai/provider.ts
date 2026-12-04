@@ -1,10 +1,8 @@
 import "server-only";
-import {
-  resolveCfAccountId,
-  resolveCfApiToken,
-  resolveGeminiApiKey,
-  resolveGeminiModelBase,
-} from "@/lib/blog/ai/config";
+import { resolveGeminiApiKey, resolveGeminiModelBase } from "@/lib/blog/ai/config";
+import { redactSecrets } from "@/lib/log/redact";
+
+export { redactSecrets };
 
 export class AiError extends Error {
   code?: string;
@@ -21,8 +19,8 @@ export class AiError extends Error {
 export function aiConfigError(): string | null {
   const checks: Array<[string, string]> = [
     ["GEMINI_API_KEY", resolveGeminiApiKey()],
-    ["CF_ACCOUNT_ID", resolveCfAccountId()],
-    ["CF_API_TOKEN", resolveCfApiToken()],
+    ["CLOUDFLARE_ACCOUNT_ID", process.env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? ""],
+    ["CLOUDFLARE_API_TOKEN", process.env.CLOUDFLARE_API_TOKEN?.trim() ?? ""],
   ];
   const missing = checks.filter(([, value]) => !value).map(([name]) => name);
   return missing.length
@@ -36,14 +34,6 @@ export function resolveModel(role: "research" | "writer" | "editor"): string {
   if (role === "writer") return writer;
   if (role === "research") return process.env.GEMINI_RESEARCH_MODEL?.trim() || writer;
   return process.env.GEMINI_EDITOR_MODEL?.trim() || writer;
-}
-
-export function redactSecrets(text: string): string {
-  return text
-    .replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, "Bearer [REDACTED]")
-    .replace(/x-goog-api-key["']?\s*[:=]\s*["']?[^"'\s]+/gi, "x-goog-api-key:[REDACTED]")
-    .replace(/AIza[0-9A-Za-z\-_]{20,}/g, "[REDACTED_KEY]")
-    .replace(/AQ\.[A-Za-z0-9_\-]{20,}/g, "[REDACTED_KEY]");
 }
 
 export function logGeneration(event: {

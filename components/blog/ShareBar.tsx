@@ -26,13 +26,13 @@ export default function ShareBar({ url, title }: { url: string; title: string })
   return (
     <div className="ba-share">
       <span className="ba-share-label">Share</span>
-      <a href={links.linkedin} target="_blank" rel="noopener noreferrer" aria-label="Share on LinkedIn">
+      <a href={links.linkedin} target="_blank" rel="noopener noreferrer" aria-label="in, share on LinkedIn">
         in
       </a>
-      <a href={links.x} target="_blank" rel="noopener noreferrer" aria-label="Share on X">
+      <a href={links.x} target="_blank" rel="noopener noreferrer" aria-label="X, share on X">
         X
       </a>
-      <button type="button" onClick={copy} aria-label="Copy article link">
+      <button type="button" onClick={copy}>
         <LinkIcon />
         <span role="status">{copied ? "Copied!" : "Copy Link"}</span>
       </button>

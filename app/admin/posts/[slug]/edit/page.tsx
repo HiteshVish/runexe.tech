@@ -1,6 +1,7 @@
 import Link from "next/link";
 import EditPostClientFallback from "@/components/admin/EditPostClientFallback";
 import PostForm from "@/components/admin/PostForm";
+import { requireAdminPage } from "@/lib/blog/admin-page-guard";
 import { getPostAdmin } from "@/lib/blog/posts";
 
 type Props = {
@@ -9,6 +10,7 @@ type Props = {
 };
 
 export default async function AdminEditPostPage({ params, searchParams }: Props) {
+  await requireAdminPage();
   const { slug } = await params;
   const { generated } = await searchParams;
   const post = await getPostAdmin(slug);

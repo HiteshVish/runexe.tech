@@ -10,8 +10,8 @@
   --crimson:#8B1A1A;
   --crimson-soft:rgba(139,26,26,.08);
   --ink:#111111;
-  --ink-60:rgba(17,17,17,.6);
-  --ink-40:rgba(17,17,17,.4);
+  --ink-60:rgba(17,17,17,.74);
+  --ink-40:rgba(17,17,17,.62);
   --line:rgba(17,17,17,.08);
   --inverse:#111111;
   --on-inverse:#ffffff;
@@ -38,11 +38,11 @@ html[data-theme="dark"]{
   --bg:#0B0B0B;
   --bg-2:#161616;
   --bg-warm:#121110;
-  --crimson:#D45C5C;
+  --crimson:#E06A6A;
   --crimson-soft:rgba(212,92,92,.16);
   --ink:#F3F1EE;
-  --ink-60:rgba(243,241,238,.62);
-  --ink-40:rgba(243,241,238,.42);
+  --ink-60:rgba(243,241,238,.78);
+  --ink-40:rgba(243,241,238,.62);
   --line:rgba(255,255,255,.10);
   --inverse:#1C1C1C;
   --on-inverse:#ffffff;
@@ -575,8 +575,10 @@ html[data-theme="dark"] #hero{
 .pv-bar i:nth-child(3){background:#98c379}
 .pv-bar em{
   font-style:normal;margin-left:8px;font-family:'SF Mono',Menlo,monospace;
-  font-size:.64rem;letter-spacing:.12em;color:rgba(140,140,140,.8);
+  font-size:.64rem;letter-spacing:.12em;color:#a3a3a3;
 }
+.pv-preview .pv-bar em{color:var(--ink-60)}
+.pv-preview .pv-bar em{color:var(--ink-60)}
 .pv-code{
   padding:16px 18px 18px;min-height:132px;position:relative;
   font-family:'SF Mono',Menlo,monospace;font-size:.72rem;line-height:1.7;color:#c8c8c8;
@@ -590,7 +592,7 @@ html[data-theme="dark"] #hero{
 .pv-kw{color:#e06c75}
 .pv-fn{color:#61afef}
 .pv-str{color:#98c379}
-.pv-cm{color:#6b7280}
+.pv-cm{color:#a3a3a3}
 .pv-link{position:relative;height:32px}
 .pv-link::before{
   content:'';position:absolute;top:0;bottom:0;left:50%;width:2px;

@@ -1,5 +1,5 @@
 import PasswordGeneratorApp from "@/components/tools/PasswordGenerator/PasswordGeneratorApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolApp, toolsCrumb } from "@/components/seo/JsonLd";
 import ToolGuide from "@/components/seo/ToolGuide";
 import { PASSWORD_DESCRIPTION, passwordFaq, passwordSections } from "@/lib/password/tool-content";
 import { SITE_URL, pageMetadata } from "@/lib/seo/site";
@@ -19,7 +19,7 @@ const appLd = toolApp("password-generator", {
 export default function PasswordGeneratorPage() {
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}/tools/password-generator`, passwordFaq))} />
+      <JsonLd data={graph(toolsCrumb("Password Generator", "/tools/password-generator"), appLd, faqPage(`${SITE_URL}/tools/password-generator`, passwordFaq))} />
       <PasswordGeneratorApp />
       <ToolGuide tool="password-generator" intro={PASSWORD_DESCRIPTION} sections={passwordSections} faq={passwordFaq} />
     </>

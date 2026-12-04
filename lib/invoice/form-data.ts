@@ -3,8 +3,10 @@
  * Handles nested objects (seller[name], items[0][qty]) and file uploads.
  */
 
+export type FormValue = string | FormValue[] | { [key: string]: FormValue };
+
 export interface ParsedFormData {
-  [key: string]: any;
+  [key: string]: FormValue;
 }
 
 export interface ParsedFiles {
@@ -14,6 +16,11 @@ export interface ParsedFiles {
     type: string;
     name: string;
   };
+}
+
+function asFormBranch(value: ParsedFormData | FormValue[] | FormValue | undefined): ParsedFormData | null {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  return null;
 }
 
 /**
@@ -67,41 +74,40 @@ export function parseFormData(formData: FormData): {
       remaining = remaining.slice(bracketMatch[0].length);
     }
 
-    // Build nested structure
-    let current = post;
-    
+    // Walk seller[name] and items[0][price] into nested objects and arrays.
+    let current: ParsedFormData | FormValue[] = post;
+
     for (let i = 0; i < parts.length - 1; i++) {
       const part = parts[i];
-      const nextPart = parts[i + 1];
-      
-      if (!(part in current)) {
-        // Determine if next level should be array or object
-        current[part] = /^\d+$/.test(nextPart) ? [] : {};
-      }
-      
-      current = current[part];
-      
-      // Handle array indices
-      if (Array.isArray(current) && /^\d+$/.test(nextPart)) {
-        const index = parseInt(nextPart, 10);
-        const isLastPart = i === parts.length - 2;
-        
-        if (!current[index]) {
-          current[index] = isLastPart ? {} : (
-            i + 2 < parts.length && /^\d+$/.test(parts[i + 2]) ? [] : {}
-          );
+      const nextIsIndex = /^\d+$/.test(parts[i + 1]);
+      const container: FormValue[] | ParsedFormData = nextIsIndex ? [] : {};
+
+      if (Array.isArray(current)) {
+        const index = parseInt(part, 10);
+        const existing = current[index];
+        if (Array.isArray(existing) || asFormBranch(existing)) {
+          current = existing as FormValue[] | ParsedFormData;
+        } else {
+          current[index] = container;
+          current = container;
         }
+        continue;
+      }
+
+      const existing = current[part];
+      if (Array.isArray(existing) || asFormBranch(existing)) {
+        current = existing as FormValue[] | ParsedFormData;
+      } else {
+        current[part] = container;
+        current = container;
       }
     }
 
-    // Set final value
     const lastPart = parts[parts.length - 1];
-    
-    if (Array.isArray(current) && /^\d+$/.test(lastPart)) {
-      const index = parseInt(lastPart, 10);
-      current[index] = value;
+    if (Array.isArray(current)) {
+      if (/^\d+$/.test(lastPart)) current[parseInt(lastPart, 10)] = value;
     } else {
-      (current as ParsedFormData)[lastPart] = value;
+      current[lastPart] = value;
     }
   }
 
@@ -120,7 +126,7 @@ export async function parseInvoiceFormData(request: Request): Promise<{
   const { post, files } = parseFormData(formData);
 
   // Read file contents
-  for (const [key, fileInfo] of Object.entries(files)) {
+  for (const key of Object.keys(files)) {
     const file = formData.get(key);
     if (file && typeof file !== 'string') {
       const buffer = await file.arrayBuffer();

@@ -3,9 +3,11 @@ import JsonLd, { breadcrumbList, graph } from "@/components/seo/JsonLd";
 import BlogExplorer from "@/components/blog/BlogExplorer";
 import CtaBand from "@/components/blog/CtaBand";
 import NewsletterForm from "@/components/blog/NewsletterForm";
+import CoverImage from "@/components/blog/CoverImage";
 import { ArrowIcon } from "@/components/blog/icons";
 import PageMotion from "@/components/site/PageMotion";
 import { formatPostDate, getFeaturedPost, getPosts } from "@/lib/blog/posts";
+import { publicAssetUrl } from "@/lib/seo/asset-url";
 import { ORG_ID, SITE_URL, WEBSITE_ID, pageMetadata } from "@/lib/seo/site";
 import "@/styles/blog.css";
 
@@ -37,7 +39,7 @@ export default async function BlogPage() {
         headline: p.title,
         url: `${SITE_URL}/blog/${p.slug}`,
         datePublished: p.date,
-        image: `${SITE_URL}${p.cover}`,
+        ...(publicAssetUrl(p.cover) ? { image: publicAssetUrl(p.cover) } : {}),
         articleSection: p.category,
       })),
     },
@@ -70,8 +72,12 @@ export default async function BlogPage() {
         featured={
           f && <Link href={`/blog/${f.slug}`} className="bl-featured" data-reveal>
             <div className="bl-cover">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={f.cover} alt={f.coverAlt} width={1376} height={768} loading="eager" decoding="async" />
+              <CoverImage
+                src={f.cover}
+                alt={f.coverAlt}
+                sizes="(max-width: 860px) 100vw, 720px"
+                priority
+              />
             </div>
             <div className="bl-featured-body">
               <div>
@@ -104,8 +110,8 @@ export default async function BlogPage() {
       <section className="bl-news">
         <div className="bl-wrap">
           <div className="bl-news-inner" data-reveal>
-            <h2>Stay ahead of what&apos;s next.</h2>
-            <p>Get practical business insights, AI innovations and technology updates delivered directly to your inbox.</p>
+            <h2>Newsletter</h2>
+            <p>A mailing list is not set up, so this page cannot take an email address or send briefings.</p>
             <NewsletterForm />
           </div>
         </div>

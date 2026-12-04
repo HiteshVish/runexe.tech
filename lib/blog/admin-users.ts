@@ -1,10 +1,7 @@
 import "server-only";
+import { randomBytes } from "crypto";
 import type { Database } from "sql.js";
-import {
-  DEFAULT_ADMIN_EMAIL,
-  DEFAULT_ADMIN_NAME,
-  DEFAULT_ADMIN_PASSWORD,
-} from "@/lib/blog/admin-defaults";
+import { hashMatchesRemovedBootstrap, isDisallowedAdminPassword, passwordMeetsAdminRules } from "@/lib/blog/admin-policy";
 import { hashPassword, verifyPassword } from "@/lib/blog/password";
 
 export type AdminUser = {
@@ -14,6 +11,7 @@ export type AdminUser = {
   role: "admin" | "editor";
   createdAt: string;
   lastLoginAt?: string;
+  disabled: boolean;
 };
 
 type UserRow = {
@@ -24,10 +22,19 @@ type UserRow = {
   role: string;
   created_at: string;
   last_login_at: string | null;
+  disabled?: number | null;
 };
 
 function newId(): string {
   return `usr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function asRole(role: string): "admin" | "editor" {
+  return role === "editor" ? "editor" : "admin";
+}
+
+export function isAllowedAdminRole(role: string): boolean {
+  return role === "admin" || role === "editor";
 }
 
 export function countAdminUsers(db: Database): number {
@@ -48,9 +55,10 @@ export function findAdminUserByEmail(db: Database, email: string): (AdminUser & 
     id: row.id,
     email: row.email,
     name: row.name,
-    role: row.role === "editor" ? "editor" : "admin",
+    role: asRole(row.role),
     createdAt: row.created_at,
     lastLoginAt: row.last_login_at ?? undefined,
+    disabled: Number(row.disabled) === 1,
     passwordHash: row.password_hash,
   };
 }
@@ -59,6 +67,9 @@ export function insertAdminUser(
   db: Database,
   input: { email: string; password: string; name?: string; role?: "admin" | "editor" },
 ): AdminUser {
+  const problem = passwordMeetsAdminRules(input.email, input.password);
+  if (problem) throw new Error(problem);
+
   const now = new Date().toISOString();
   const user: AdminUser = {
     id: newId(),
@@ -66,13 +77,29 @@ export function insertAdminUser(
     name: input.name?.trim() || "Admin",
     role: input.role ?? "admin",
     createdAt: now,
+    disabled: false,
   };
   db.run(
-    `INSERT INTO admin_users (id, email, password_hash, name, role, created_at, last_login_at)
-     VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+    `INSERT INTO admin_users (id, email, password_hash, name, role, created_at, last_login_at, disabled)
+     VALUES (?, ?, ?, ?, ?, ?, NULL, 0)`,
     [user.id, user.email, hashPassword(input.password), user.name, user.role, user.createdAt],
   );
   return user;
+}
+
+/** Replaces the password and re-enables an existing account. */
+export function resetAdminPassword(db: Database, email: string, password: string, name?: string): AdminUser {
+  const problem = passwordMeetsAdminRules(email, password);
+  if (problem) throw new Error(problem);
+  const existing = findAdminUserByEmail(db, email);
+  if (!existing) throw new Error("No admin account exists for that email.");
+  const nextName = name?.trim() || existing.name;
+  db.run("UPDATE admin_users SET password_hash = ?, disabled = 0, name = ? WHERE id = ?", [
+    hashPassword(password),
+    nextName,
+    existing.id,
+  ]);
+  return { ...existing, name: nextName, disabled: false };
 }
 
 export function touchAdminLogin(db: Database, userId: string): void {
@@ -80,32 +107,82 @@ export function touchAdminLogin(db: Database, userId: string): void {
 }
 
 /**
- * Ensures at least one admin exists in SQLite.
- * Seeds the built-in default account when the table is empty (no env credentials).
+ * Disables every account whose current password is the account email or the removed bootstrap password.
+ * Returns how many accounts were locked. Safe to run on every database open, including a copy pulled from Cloudflare KV.
  */
-export function ensureAdminUsersSeeded(db: Database): boolean {
-  if (countAdminUsers(db) > 0) return false;
+export function lockInsecureAdminAccounts(db: Database): number {
+  const stmt = db.prepare("SELECT id, email, password_hash, disabled FROM admin_users");
+  const rows: UserRow[] = [];
+  while (stmt.step()) rows.push(stmt.getAsObject() as UserRow);
+  stmt.free();
 
-  insertAdminUser(db, {
-    email: DEFAULT_ADMIN_EMAIL,
-    password: DEFAULT_ADMIN_PASSWORD,
-    name: DEFAULT_ADMIN_NAME,
-    role: "admin",
-  });
-  console.info(`[blog-admin] Seeded default admin user ${DEFAULT_ADMIN_EMAIL} into SQLite admin_users.`);
+  let locked = 0;
+  for (const row of rows) {
+    if (Number(row.disabled) === 1) continue;
+    const hash = String(row.password_hash ?? "");
+    const email = String(row.email ?? "");
+    if (!hash || !email) continue;
+    const insecure = verifyPassword(email, hash) || hashMatchesRemovedBootstrap(hash);
+    if (!insecure) continue;
+    db.run("UPDATE admin_users SET disabled = 1, password_hash = ? WHERE id = ?", [
+      hashPassword(randomBytes(32).toString("base64url")),
+      row.id,
+    ]);
+    locked += 1;
+  }
+  if (locked > 0) {
+    console.info(`[blog-admin] Disabled ${locked} admin account(s) that still used a removed bootstrap password.`);
+  }
+  return locked;
+}
+
+function countEnabledAdmins(db: Database): number {
+  const result = db.exec("SELECT COUNT(*) AS c FROM admin_users WHERE disabled = 0");
+  return Number(result[0]?.values[0]?.[0] ?? 0);
+}
+
+/**
+ * When every admin is missing or disabled, create or re-enable the account in
+ * BLOG_ADMIN_EMAIL using BLOG_ADMIN_PASSWORD. This is how a hosted database
+ * (Cloudflare KV) gets its first replacement admin. Remove the password from
+ * the environment after signing in.
+ */
+export function applyEnvAdminIfNoneEnabled(db: Database): boolean {
+  if (countEnabledAdmins(db) > 0) return false;
+  const email = process.env.BLOG_ADMIN_EMAIL?.trim() ?? "";
+  const password = process.env.BLOG_ADMIN_PASSWORD ?? "";
+  if (!email || !password) return false;
+  const problem = passwordMeetsAdminRules(email, password);
+  if (problem) {
+    console.error(`[blog-admin] Ignored BLOG_ADMIN_EMAIL bootstrap: ${problem}`);
+    return false;
+  }
+  if (findAdminUserByEmail(db, email)) resetAdminPassword(db, email, password);
+  else insertAdminUser(db, { email, password, role: "admin" });
+  console.info("[blog-admin] Enabled an admin from BLOG_ADMIN_EMAIL. Remove BLOG_ADMIN_PASSWORD from the environment after you sign in.");
   return true;
 }
 
-/** Verifies email/password against SQLite admin_users only. */
+/** Verifies email/password against SQLite admin_users only. Does not create accounts. */
 export function authenticateAdminUser(db: Database, email: string, password: string): AdminUser | null {
-  if (countAdminUsers(db) === 0) {
-    ensureAdminUsersSeeded(db);
+  if (password.length > 128 || isDisallowedAdminPassword(email, password)) {
+    const existing = findAdminUserByEmail(db, email);
+    if (existing && !existing.disabled) lockInsecureAdminAccounts(db);
+    return null;
   }
 
   const user = findAdminUserByEmail(db, email);
-  if (!user) return null;
+  if (!user || user.disabled) return null;
+  if (!isAllowedAdminRole(user.role)) return null;
   if (!verifyPassword(password, user.passwordHash)) return null;
   touchAdminLogin(db, user.id);
-  const { passwordHash: _, ...safe } = user;
-  return safe;
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role: user.role,
+    createdAt: user.createdAt,
+    lastLoginAt: user.lastLoginAt,
+    disabled: user.disabled,
+  };
 }

@@ -15,10 +15,6 @@ function fail(errors: string[]): PayloadResult {
   return { payload: null, errors, warnings: [] };
 }
 
-function isBlank(s: string): boolean {
-  return !s.trim();
-}
-
 /** Escape WiFi QR special characters per ZXing format. */
 export function escapeWifiField(value: string): string {
   return value.replace(/([\\;,:\"])/g, "\\$1");

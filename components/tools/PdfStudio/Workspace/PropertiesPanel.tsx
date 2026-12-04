@@ -25,12 +25,14 @@ export default function PropertiesPanel({ open }: { open: boolean }) {
           <>
             <label>Text</label>
             <textarea
+              aria-label="Text"
               rows={3}
               value={(obj as TextObject).text}
               onChange={(e) => updateObject(obj.id, { text: e.target.value } as Partial<TextObject>, `text-${obj.id}`)}
             />
             <label>Font</label>
             <select
+              aria-label="Font"
               value={(obj as TextObject).fontFamily}
               onChange={(e) => updateObject(obj.id, { fontFamily: e.target.value } as Partial<TextObject>)}
             >
@@ -42,12 +44,14 @@ export default function PropertiesPanel({ open }: { open: boolean }) {
             </select>
             <label>Size</label>
             <input
+              aria-label="Size"
               type="number"
               value={(obj as TextObject).fontSize}
               onChange={(e) => updateObject(obj.id, { fontSize: Number(e.target.value) } as Partial<TextObject>)}
             />
             <label>Color</label>
             <input
+              aria-label="Color"
               type="color"
               value={(obj as TextObject).color}
               onChange={(e) => updateObject(obj.id, { color: e.target.value } as Partial<TextObject>)}
@@ -66,6 +70,7 @@ export default function PropertiesPanel({ open }: { open: boolean }) {
           <>
             <label>Opacity</label>
             <input
+              aria-label="Opacity"
               type="range"
               min={0.1}
               max={1}
@@ -75,6 +80,7 @@ export default function PropertiesPanel({ open }: { open: boolean }) {
             />
             <label>Rotation</label>
             <input
+              aria-label="Rotation"
               type="number"
               value={obj.rotation}
               onChange={(e) => updateObject(obj.id, { rotation: Number(e.target.value) })}
@@ -83,6 +89,7 @@ export default function PropertiesPanel({ open }: { open: boolean }) {
               <>
                 <label>Fill</label>
                 <input
+                  aria-label="Fill"
                   type="color"
                   value={(obj as { fill: string }).fill === "transparent" ? "#ffffff" : (obj as { fill: string }).fill}
                   onChange={(e) => updateObject(obj.id, { fill: e.target.value } as never)}
@@ -93,6 +100,7 @@ export default function PropertiesPanel({ open }: { open: boolean }) {
               <>
                 <label>Stroke</label>
                 <input
+                  aria-label="Stroke"
                   type="color"
                   value={(obj as { stroke: string }).stroke}
                   onChange={(e) => updateObject(obj.id, { stroke: e.target.value } as never)}
@@ -119,7 +127,7 @@ export default function PropertiesPanel({ open }: { open: boolean }) {
           Enable page numbers
         </label>
         <label>Format</label>
-        <select
+        <select aria-label="Page number format"
           value={session.pageNumbers.format}
           onChange={(e) =>
             commit("page number format", (s) => ({

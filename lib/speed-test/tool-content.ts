@@ -36,7 +36,7 @@ export const speedTestSections: GuideSection[] = [
   },
   {
     heading: "Privacy",
-    body: "Measurements hit RunExe API routes on this site (server-assisted). Your public IP may be read from request headers to show approximate ISP and location; that lookup is ephemeral and is not stored as a results history on our servers.",
+    body: "The test downloads and uploads data against this site, so it uses your connection and the hosting provider’s bandwidth. Download transfers are capped at 15 MB and upload reading stops at 2.5 MB. Your IP address is taken from the request, shown back to you, and sent to ipapi.co for an ISP and network name. City and country, when shown, come from hosting headers such as Vercel or Cloudflare. Results are not saved as a history. The same IP is hashed for short-lived rate-limit counters.",
   },
   {
     heading: "Limitations",
@@ -44,7 +44,7 @@ export const speedTestSections: GuideSection[] = [
       "Results reflect the path to RunExe’s hosting region, not every ISP peering path or a CDN edge near you.",
       "Browser, VPN, Wi-Fi congestion and CPU load can change numbers between runs.",
       "Upload chunk size is capped for serverless payload limits; extremely fast links may be constrained by that design.",
-      "ISP enrichment depends on a short third-party lookup and may be empty on localhost or when the lookup times out.",
+      "The ISP line depends on ipapi.co and may be empty on localhost or when that lookup times out. Numbers are approximate, not a guaranteed line rate.",
     ],
   },
 ];

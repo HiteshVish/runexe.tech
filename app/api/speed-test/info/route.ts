@@ -1,3 +1,6 @@
+import { clientIpFromRequest } from "@/lib/security/client-ip";
+import { enforceSpeedLimit, speedTestHeaders } from "@/lib/speed-test/limits";
+
 export const dynamic = "force-dynamic";
 
 type IspLookup = { isp?: string; org?: string; as?: string };
@@ -8,19 +11,6 @@ function firstHeader(req: Request, names: string[]): string | null {
     if (v?.trim()) return v.trim();
   }
   return null;
-}
-
-function clientIp(req: Request): string {
-  const cf = firstHeader(req, ["cf-connecting-ip"]);
-  if (cf) return cf.split(",")[0].trim();
-
-  const xff = firstHeader(req, ["x-forwarded-for"]);
-  if (xff) return xff.split(",")[0].trim();
-
-  const real = firstHeader(req, ["x-real-ip"]);
-  if (real) return real.split(",")[0].trim();
-
-  return "127.0.0.1";
 }
 
 function normalizeIp(ip: string): string {
@@ -37,7 +27,9 @@ function isLocal(ip: string): boolean {
     v === "localhost" ||
     v.startsWith("10.") ||
     v.startsWith("192.168.") ||
-    /^172\.(1[6-9]|2\d|3[0-1])\./.test(v)
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(v) ||
+    v === "unknown" ||
+    !/^(\d{1,3}\.){3}\d{1,3}$/.test(v) && !/^[0-9a-f:]+$/i.test(v)
   );
 }
 
@@ -70,7 +62,9 @@ async function lookupIsp(ip: string): Promise<IspLookup> {
 }
 
 export async function GET(request: Request) {
-  const ip = normalizeIp(clientIp(request));
+  const blocked = await enforceSpeedLimit(request, "info");
+  if (blocked) return blocked;
+  const ip = normalizeIp(clientIpFromRequest(request));
   const local = isLocal(ip);
   const city = firstHeader(request, ["x-vercel-ip-city", "cf-ipcity"]);
   const region = firstHeader(request, ["x-vercel-ip-country-region", "cf-region"]);
@@ -93,11 +87,6 @@ export async function GET(request: Request) {
       location: locationParts.join(", ") || null,
       serverNode: process.env.VERCEL_REGION || process.env.FLY_REGION || "runexe.tech",
     },
-    {
-      headers: {
-        "Cache-Control": "no-store, no-cache, must-revalidate",
-        Pragma: "no-cache",
-      },
-    },
+    { headers: speedTestHeaders() },
   );
 }

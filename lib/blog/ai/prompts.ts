@@ -160,33 +160,30 @@ Read the article's central idea and answer:
 “What single visual would let a business reader understand this article in two seconds?”
 
 generatedImagePrompt rules:
-- Describe a concrete physical scene (objects, materials, spatial layout, transformation).
-- Tie the metaphor tightly to THIS article's idea — not generic tech décor.
-- Prefer before/after, workload transformation, rails vs hubs, layered systems, archives, shields.
-- Wide 16:9 editorial composition.
+- Describe a cinematic photorealistic 3D scene: materials, camera, light, depth, and one clear idea from THIS article.
+- Ask for ultra detailed 4k detail, volumetric light, sharp focus, and rich color. Not a flat diagram and not a grey clay model.
+- Wide 16:9 composition.
 - Surfaces must be blank: Flux invents letters if you mention signs, screens, papers, books, posters, or labels.
 - Never request text, letters, numbers, logos, captions, watermarks, brand marks, or readable UI.
 
 Prefer:
-1. concrete metaphor tied to the title
-2. before/after system
-3. simplified workflow
-4. transformation of work / systems
-5. one main subject plus a few supporting cues
+1. a film-still metaphor tied to the title
+2. one heroic subject in a real environment
+3. dramatic light, reflections, atmosphere, and depth
+4. transformation shown through the scene, not through labels
 
 Avoid:
-- generic robots / glowing brains / neon cyberpunk
+- flat grey studio product shots
 - meaningless abstract shapes with no story
 - random monograms or letter blocks
 - illegible dashboards
 - stock-photo handshakes
-- decorative clutter
+- watermarks and logos
 
-Brand direction:
-- off-white / neutral technical editorial background
-- crimson red (#8B1A1A) and slate grey accents
-- generous negative space
-- crisp geometric / soft-studio 3D forms
+Look:
+- photorealistic 3D render
+- cinematic color and lighting
+- sharp detail a reader would call 4k
 - sophisticated rather than cartoonish
 
 If accurate words/arrows/labels are essential for understanding:

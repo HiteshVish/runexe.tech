@@ -3,7 +3,7 @@ import LoginForm from "@/components/admin/LoginForm";
 
 export default function AdminLoginPage() {
   return (
-    <div className="adm-login">
+    <main className="adm-login" id="content" tabIndex={-1}>
       <Suspense
         fallback={
           <div className="adm-login-shell">
@@ -15,6 +15,6 @@ export default function AdminLoginPage() {
       >
         <LoginForm />
       </Suspense>
-    </div>
+    </main>
   );
 }

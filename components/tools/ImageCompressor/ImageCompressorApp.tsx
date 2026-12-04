@@ -96,19 +96,10 @@ export default function ImageCompressorApp({
   };
 
   useEffect(() => {
+    const urls = urlsRef.current;
     return () => {
-      urlsRef.current.forEach((u) => URL.revokeObjectURL(u));
+      urls.forEach((u) => URL.revokeObjectURL(u));
     };
-  }, []);
-
-  useEffect(() => {
-    function onPaste(e: ClipboardEvent) {
-      const files = e.clipboardData?.files;
-      if (!files?.length) return;
-      addFiles(Array.from(files));
-    }
-    window.addEventListener("paste", onPaste);
-    return () => window.removeEventListener("paste", onPaste);
   }, []);
 
   const activeItem = useMemo(
@@ -139,6 +130,16 @@ export default function ImageCompressorApp({
     setActiveId((cur) => cur ?? next[0].id);
     setLiveMsg(`Added ${next.length} file${next.length === 1 ? "" : "s"}.`);
   }, []);
+
+  useEffect(() => {
+    function onPaste(e: ClipboardEvent) {
+      const files = e.clipboardData?.files;
+      if (!files?.length) return;
+      addFiles(Array.from(files));
+    }
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, [addFiles]);
 
   const processSettings = useMemo(() => toProcessSettings(settings), [settings]);
 

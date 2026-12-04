@@ -4,9 +4,9 @@ import { hashPassword, verifyPassword } from "../password";
 
 describe("password hashing", () => {
   it("verifies the original password and rejects others", () => {
-    const stored = hashPassword("runexe.tech@gmail.com");
+    const stored = hashPassword("correct-horse-battery");
     assert.match(stored, /^scrypt\$/);
-    assert.equal(verifyPassword("runexe.tech@gmail.com", stored), true);
+    assert.equal(verifyPassword("correct-horse-battery", stored), true);
     assert.equal(verifyPassword("wrong-password", stored), false);
   });
 });

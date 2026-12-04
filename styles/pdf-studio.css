@@ -8,7 +8,7 @@
   --ps-surface: #fafafa;
   --ps-line: rgba(17, 17, 17, 0.1);
   --ps-line-strong: rgba(17, 17, 17, 0.16);
-  --ps-muted: rgba(17, 17, 17, 0.55);
+  --ps-muted: rgba(17, 17, 17, 0.68);
   --ps-ink: #141414;
   --ps-stage: #e4e4e8;
   --ps-crimson: var(--crimson, #8b1a1a);
@@ -23,7 +23,7 @@ html[data-theme="dark"] .ps-workspace {
   --ps-surface: rgba(255, 255, 255, 0.03);
   --ps-line: rgba(255, 255, 255, 0.1);
   --ps-line-strong: rgba(255, 255, 255, 0.16);
-  --ps-muted: rgba(243, 241, 238, 0.55);
+  --ps-muted: rgba(243, 241, 238, 0.78);
   --ps-ink: #f3f1ee;
   --ps-stage: #0e0e0f;
   --ps-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -727,4 +727,18 @@ html[data-theme="dark"] .ps-err {
   .ps-pages {
     padding: 20px 12px 40px;
   }
+}
+
+.ps-appbar input[type="text"]:focus-visible,
+.ps-props input:focus-visible,
+.ps-props select:focus-visible,
+.ps-props textarea:focus-visible,
+.ps-panel-tools input:focus-visible,
+.ps-panel-tools select:focus-visible,
+.ps-panel-tools textarea:focus-visible,
+.ps-block input:focus-visible,
+.ps-block select:focus-visible,
+.ps-block textarea:focus-visible{
+  outline:2px solid var(--ps-crimson, #8B1A1A);
+  outline-offset:2px;
 }

@@ -68,7 +68,11 @@ function cleanVies(value: unknown): string {
   return cleaned === '---' ? '' : cleaned;
 }
 
-async function httpGetJson(url: string, timeout = 10000): Promise<[number, any]> {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+async function httpGetJson(url: string, timeout = 10000): Promise<[number, unknown]> {
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeout);
@@ -83,7 +87,7 @@ async function httpGetJson(url: string, timeout = 10000): Promise<[number, any]>
 
     const json = await response.json();
     return [response.status, json];
-  } catch (error) {
+  } catch {
     return [0, null];
   }
 }
@@ -99,7 +103,7 @@ export async function lookupIfsc(ifsc: string): Promise<LookupResult> {
     `https://ifsc.razorpay.com/${encodeURIComponent(normalized)}`
   );
 
-  if (status === 200 && json?.BANK) {
+  if (status === 200 && isRecord(json) && json.BANK) {
     return {
       ok: true,
       data: {
@@ -132,9 +136,9 @@ export async function lookupPincode(pincode: string): Promise<LookupResult> {
     `https://api.postalpincode.in/pincode/${normalized}`
   );
 
-  if (status === 200 && Array.isArray(json) && json[0]) {
+  if (status === 200 && Array.isArray(json) && isRecord(json[0])) {
     const entry = json[0];
-    const offices = Array.isArray(entry.PostOffice) ? entry.PostOffice : [];
+    const offices = Array.isArray(entry.PostOffice) ? entry.PostOffice.filter(isRecord) : [];
 
     if (entry.Status === 'Success' && offices.length > 0) {
       const first = offices[0];
@@ -146,8 +150,8 @@ export async function lookupPincode(pincode: string): Promise<LookupResult> {
           state: String(first.State || '').trim(),
           state_code: stateCodeFromName(String(first.State || '')),
           offices: Array.from(
-            new Set(offices.map((o: { Name?: string }) => String(o.Name || '').trim())),
-          ).slice(0, 12) as string[],
+            new Set(offices.map((o) => String(o.Name || '').trim())),
+          ).slice(0, 12),
         },
       };
     }
@@ -180,7 +184,8 @@ export async function lookupVat(vat: string): Promise<LookupResult> {
     15000
   );
 
-  const userError = json?.userError;
+  const record = isRecord(json) ? json : null;
+  const userError = record?.userError;
 
   if (status === 200 && (userError === 'VALID' || userError === 'INVALID')) {
     return {
@@ -188,8 +193,8 @@ export async function lookupVat(vat: string): Promise<LookupResult> {
       data: {
         number: country + number,
         valid: userError === 'VALID',
-        name: cleanVies(json.name),
-        address: cleanVies(json.address),
+        name: cleanVies(record?.name),
+        address: cleanVies(record?.address),
       },
     };
   }

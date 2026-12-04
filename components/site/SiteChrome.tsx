@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { getLenis, initSiteChrome } from "@/lib/site/site-chrome";
 import { BROWSER_TOOL_COUNT, PHONES, TOOLS, TOOL_KEYS } from "@/lib/seo/site";
 import ToolIcon from "@/components/tools/ToolIcon";
 import "@/styles/site-chrome.css";
 import "lenis/dist/lenis.css";
+
+type LenisControls = { stop: () => void; start: () => void } | null;
 
 const LINKS = [
   { href: "/#about", label: "About" },
@@ -34,8 +36,27 @@ export default function SiteChrome() {
   const pathname = usePathname() || "/";
   const [menuOpen, setMenuOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(pathname.startsWith("/tools"));
+  const getLenisRef = useRef<(() => LenisControls) | null>(null);
+  const burgerRef = useRef<HTMLButtonElement>(null);
 
-  useLayoutEffect(() => initSiteChrome(), []);
+  useEffect(() => {
+    let cleanup = () => {};
+    let live = true;
+    import("@/lib/site/site-chrome")
+      .then((mod) => {
+        if (!live) return;
+        getLenisRef.current = mod.getLenis;
+        cleanup = mod.initSiteChrome();
+      })
+      .catch((err) => {
+        console.error("Site animation failed to load", err);
+      });
+    return () => {
+      live = false;
+      getLenisRef.current = null;
+      cleanup();
+    };
+  }, []);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -44,7 +65,8 @@ export default function SiteChrome() {
 
   useEffect(() => {
     if (!menuOpen) return;
-    const lenis = getLenis();
+    const burger = burgerRef.current;
+    const lenis = getLenisRef.current?.();
     lenis?.stop();
     document.documentElement.classList.add("mnav-lock");
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
@@ -52,11 +74,13 @@ export default function SiteChrome() {
     const onWide = () => mq.matches && setMenuOpen(false);
     window.addEventListener("keydown", onKey);
     mq.addEventListener("change", onWide);
+    document.querySelector<HTMLElement>("#mnav a, #mnav button")?.focus();
     return () => {
       lenis?.start();
       document.documentElement.classList.remove("mnav-lock");
       window.removeEventListener("keydown", onKey);
       mq.removeEventListener("change", onWide);
+      burger?.focus();
     };
   }, [menuOpen]);
 
@@ -73,10 +97,10 @@ export default function SiteChrome() {
         <div className="pulse" />
       </div>
       <header className={`nav${menuOpen ? " nav--menu" : ""}`} id="nav">
-        <a href="/#hero" className="nav-logo" data-magnetic="true">
-          <img className="logo-light" src="/assets/logo-trimmed.png" alt="RunExe Technology" />
-          <img className="logo-dark" src="/assets/logo-trimmed-dark.png" alt="" aria-hidden="true" />
-        </a>
+        <Link href="/#hero" className="nav-logo" data-magnetic="true" aria-label="RunExe Technology">
+          <img className="logo-light" src="/assets/logo-trimmed.webp" alt="" width={178} height={42} />
+          <img className="logo-dark" src="/assets/logo-trimmed-dark.webp" alt="" width={178} height={42} />
+        </Link>
         <nav aria-label="Main">
           <ul className="nav-links">
             {LINKS.map((l) => (
@@ -136,12 +160,13 @@ export default function SiteChrome() {
               <path d="M12 3v1.5M12 19.5V21M4.2 4.2l1.1 1.1M18.7 18.7l1.1 1.1M3 12h1.5M19.5 12H21M4.2 19.8l1.1-1.1M18.7 5.3l1.1-1.1" />
             </svg>
           </button>
-          <a href="/#contact" className="btn btn--sm btn--solid nav-cta" data-magnetic="true">
+          <Link href="/#contact" className="btn btn--sm btn--solid nav-cta" data-magnetic="true">
             <span className="btn-fill" />
             <span className="btn-label">Start a project</span>
-          </a>
+          </Link>
           <button
             type="button"
+            ref={burgerRef}
             className="icon-btn nav-burger"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
@@ -199,9 +224,9 @@ export default function SiteChrome() {
               </ul>
             </li>
           </ul>
-          <a href="/#contact" className="mnav-cta" onClick={() => setMenuOpen(false)}>
+          <Link href="/#contact" className="mnav-cta" onClick={() => setMenuOpen(false)}>
             Start a project <Arrow />
-          </a>
+          </Link>
           <p className="mnav-meta">
             <a href="mailto:info@runexe.tech">info@runexe.tech</a>
             {PHONES.map((p) => (

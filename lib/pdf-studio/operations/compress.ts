@@ -48,8 +48,8 @@ export async function compressPdf(
 
   const scaleMap = { high: 1.5, balanced: 1.1, maximum: 0.75, target: 1.0 } as const;
   const qualityMap = { high: 0.85, balanced: 0.72, maximum: 0.45, target: 0.7 } as const;
-  let scale = scaleMap[preset === "target" ? "target" : preset];
-  let quality = qualityMap[preset === "target" ? "target" : preset];
+  const scale = scaleMap[preset === "target" ? "target" : preset];
+  const quality = qualityMap[preset === "target" ? "target" : preset];
 
   const attempts: { scale: number; quality: number }[] = [{ scale, quality }];
   if (preset === "target" && targetBytes) {

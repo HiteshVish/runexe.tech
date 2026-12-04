@@ -11,16 +11,19 @@ export function getRandomBytes(length: number): Uint8Array {
   return buf;
 }
 
-/** Unbiased index in [0, max) via rejection sampling. */
+/** Unbiased index in [0, max) via rejection sampling of a 32-bit value. */
 export function randomIndex(max: number): number {
-  if (max <= 0) throw new RangeError("max must be positive");
+  if (!Number.isInteger(max) || max <= 0 || max > 0x100000000) {
+    throw new RangeError("max must be an integer from 1 to 2^32");
+  }
   if (max === 1) return 0;
-  const limit = Math.floor(256 / max) * max;
-  const buf = new Uint8Array(1);
+  const range = 0x100000000;
+  const limit = range - (range % max);
+  const buf = new Uint8Array(4);
   let x: number;
   do {
     secureCrypto().getRandomValues(buf);
-    x = buf[0];
+    x = buf[0] * 0x1000000 + (buf[1] << 16) + (buf[2] << 8) + buf[3];
   } while (x >= limit);
   return x % max;
 }

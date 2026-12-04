@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "crypto";
 import { designCover } from "@/lib/blog/ai/art-director";
 import { assertGenerationAllowed, estimateGeminiUsd, recordEstimatedCost, recordGenerationStart } from "@/lib/blog/ai/costs";
+import { buildBlogImagePrompt } from "@/lib/blog/ai/blog-image-prompt";
 import { generateCover } from "@/lib/blog/ai/cover";
 import { checkSemanticDuplicate } from "@/lib/blog/ai/duplicate-check";
 import { factCheckWithRewrites } from "@/lib/blog/ai/fact-check";
@@ -20,6 +21,7 @@ import {
   withBlogMutation,
 } from "@/lib/blog/db";
 import { deleteCoverFile, saveCover } from "@/lib/blog/media";
+import { StorageError } from "@/lib/blog/storage-error";
 import type { BlogPost } from "@/lib/blog/types";
 import { parseBlogPost, slugifyTitle } from "@/lib/blog/validate";
 
@@ -179,7 +181,7 @@ export async function runEditorialPipeline(input: GenerateInput): Promise<Genera
     models.editor = checked.model;
     estimatedCost += 0.03 * (1 + checked.rewrites);
 
-    let qualityStatus: BlogPost["qualityStatus"] = checked.factCheck.pass ? "passed" : "warning";
+    const qualityStatus: BlogPost["qualityStatus"] = checked.factCheck.pass ? "passed" : "warning";
     if (!checked.factCheck.pass) {
       warnings.push("Fact checker did not pass. Draft saved with warnings — review before publishing.");
       for (const issue of checked.factCheck.issues.filter((i) => i.severity === "blocker").slice(0, 5)) {
@@ -215,8 +217,16 @@ export async function runEditorialPipeline(input: GenerateInput): Promise<Genera
         customPrompt: request.customCoverPrompt,
         preference: request.coverPreference,
       });
-      const image = await generateCover(art.fluxPrompt);
-      cover = saveCover(slug, image.bytes, image.ext);
+      const imagePrompt = buildBlogImagePrompt({
+        title: fields.title,
+        category: fields.category,
+        excerpt: fields.excerpt,
+        headings: fields.sections.map((section) => section.title),
+        keywords: [fields.primaryKeyword, fields.coverConcept].filter((item): item is string => Boolean(item)),
+        customPrompt: request.customCoverPrompt,
+      });
+      const image = await generateCover(imagePrompt);
+      cover = await saveCover(slug, image.bytes, image.ext);
       coverMeta = {
         width: image.width,
         height: image.height,
@@ -224,7 +234,7 @@ export async function runEditorialPipeline(input: GenerateInput): Promise<Genera
         sourceHeight: image.sourceHeight,
         model: image.model,
         steps: image.steps,
-        prompt: art.fluxPrompt.slice(0, 500),
+        prompt: imagePrompt.slice(0, 500),
         generatedAt: new Date().toISOString(),
       };
       models.image = image.model;
@@ -232,7 +242,10 @@ export async function runEditorialPipeline(input: GenerateInput): Promise<Genera
       if (!fields.coverConcept) fields.coverConcept = art.art.concept;
       if (art.art.altText) fields.coverAlt = art.art.altText;
     } catch (err) {
-      const message = err instanceof AiError ? err.message : "The cover image could not be generated.";
+      const message =
+        err instanceof AiError || err instanceof StorageError
+          ? err.message
+          : "The cover image could not be generated.";
       warnings.push(message);
     }
 
@@ -277,7 +290,7 @@ export async function runEditorialPipeline(input: GenerateInput): Promise<Genera
 
     const parsed = parseBlogPost(draft);
     if (!parsed.ok) {
-      deleteCoverFile(cover);
+      await deleteCoverFile(cover);
       throw new AiError(`The AI reply did not pass validation. ${parsed.errors.slice(0, 3).join("; ")}`);
     }
 

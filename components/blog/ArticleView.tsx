@@ -1,5 +1,6 @@
 import Link from "next/link";
 import ArticleToc from "@/components/blog/ArticleToc";
+import CoverImage from "@/components/blog/CoverImage";
 import ShareBar from "@/components/blog/ShareBar";
 import { CheckIcon } from "@/components/blog/icons";
 import DiagramRenderer from "@/lib/blog/diagrams/renderer";
@@ -92,15 +93,11 @@ export default function ArticleView({ post, url }: { post: BlogPost; url: string
         </div>
 
         <div className="ba-hero bl-cover">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <CoverImage
             src={post.cover}
             alt={post.coverAlt}
-            width={1376}
-            height={768}
-            loading="eager"
-            decoding="async"
-            fetchPriority="high"
+            sizes="(max-width: 960px) 100vw, 1100px"
+            priority
           />
           <div className="ba-hero-fade" aria-hidden="true" />
         </div>

@@ -21,6 +21,8 @@ export const TEMPLATES = ['classic', 'modern', 'sidebar', 'minimal'] as const;
 export type TemplateType = typeof TEMPLATES[number];
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+const MAX_IMAGE_CHARS = 3 * 1024 * 1024;
+const MAX_ITEMS = 100;
 const MAX_QTY = 1e9;
 const MAX_PRICE = 1e12;
 const MAX_TOTAL = 1e13;
@@ -136,7 +138,11 @@ export interface InvoiceBuildResult {
 }
 
 interface PostData {
-  [key: string]: any;
+  [key: string]: unknown;
+}
+
+function isRecord(value: unknown): value is PostData {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 interface FileData {
@@ -173,14 +179,14 @@ class InvoiceBuilder {
 
   private str(key: string, defaultValue = '', source?: PostData | null, max = 500): string {
     const src = source ?? this.post;
-    let value = src[key] ?? defaultValue;
+    const value = src[key] ?? defaultValue;
     
     if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
       return defaultValue;
     }
     
-    value = String(value).trim().replace(/\r/g, '');
-    return value.slice(0, max);
+    const text = String(value).trim().replace(/\r/g, '');
+    return text.slice(0, max);
   }
 
   private num(key: string, defaultValue = 0, source?: PostData | null): number {
@@ -200,7 +206,7 @@ class InvoiceBuilder {
   }
 
   private party(key: string): Party {
-    const src = (this.post[key] && typeof this.post[key] === 'object') ? this.post[key] : {};
+    const src = isRecord(this.post[key]) ? this.post[key] : {};
     return {
       name: this.str('name', '', src, 200),
       address: this.str('address', '', src, 600),
@@ -215,67 +221,62 @@ class InvoiceBuilder {
   }
 
   /**
-   * Accepts either a File object or a data URL string.
-   * Images are kept in memory and embedded.
+   * Reads an uploaded file, or a PNG/JPEG data URL when no file bytes are present.
+   * The returned value is only a data URL built from those bytes. Remote URLs are ignored.
+   * Callers re-encode the bytes before HTML is rendered.
    */
-  private image(files: FilesData, field: string, label: string): string | null {
-    let bytes: ArrayBuffer | string | null = null;
+  private async image(files: FilesData, field: string, label: string): Promise<string | null> {
     const file = files[field];
-    
-    if (file && file.data) {
-      bytes = file.data;
+    let bytes: Uint8Array | null = null;
+
+    const uploaded = file?.data;
+    if (uploaded instanceof ArrayBuffer && uploaded.byteLength > 0) {
+      bytes = new Uint8Array(uploaded);
     } else {
       const dataUrl = this.post[field + '_data'];
-      if (typeof dataUrl !== 'string' || !dataUrl) {
+      if (typeof dataUrl !== 'string' || !dataUrl) return null;
+      if (dataUrl.length > MAX_IMAGE_CHARS || !dataUrl.startsWith('data:image/')) {
+        this.issue({ message: `${label} must be a PNG or JPG image.`, section: 'files', field });
         return null;
       }
-      
       const comma = dataUrl.indexOf(',');
-      const prefix = comma === -1 ? '' : dataUrl.slice(0, comma);
-      
-      if (!['data:image/png;base64', 'data:image/jpeg;base64'].includes(prefix)) {
-        this.issue({
-          message: `${label} must be a PNG or JPG image.`,
-          section: 'files',
-          field,
-        });
+      const prefix = comma === -1 ? '' : dataUrl.slice(0, comma).toLowerCase();
+      if (prefix !== 'data:image/png;base64' && prefix !== 'data:image/jpeg;base64') {
+        this.issue({ message: `${label} must be a PNG or JPG image.`, section: 'files', field });
         return null;
       }
-      
       try {
-        const base64 = dataUrl.slice(comma + 1);
-        const binaryString = atob(base64);
-        const len = binaryString.length;
-        const bytesArray = new Uint8Array(len);
-        for (let i = 0; i < len; i++) {
-          bytesArray[i] = binaryString.charCodeAt(i);
-        }
-        bytes = bytesArray.buffer;
+        bytes = Buffer.from(dataUrl.slice(comma + 1), 'base64');
       } catch {
         this.issue({ message: `${label} could not be read.`, section: 'files', field });
         return null;
       }
     }
-    
-    if (!bytes) {
+
+    if (!bytes || bytes.byteLength === 0) {
       this.issue({ message: `${label} could not be read.`, section: 'files', field });
       return null;
     }
-    
-    const size = bytes instanceof ArrayBuffer ? bytes.byteLength : bytes.length;
-    if (size > MAX_IMAGE_BYTES) {
+    if (bytes.byteLength > MAX_IMAGE_BYTES) {
       this.issue({ message: `${label} must be 2 MB or smaller.`, section: 'files', field });
       return null;
     }
-    
-    // Return as data URL for embedding
-    if (typeof bytes === 'string' && bytes.startsWith('data:')) {
-      return bytes;
+
+    const png = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    if (!png && !jpeg) {
+      this.issue({ message: `${label} must be a PNG or JPG image.`, section: 'files', field });
+      return null;
     }
-    
-    // For ArrayBuffer, we'd need to validate image format server-side
-    // For now, assume it's valid if size is OK
-    return this.post[field + '_data'] || null;
+    const mime = jpeg ? 'jpeg' : 'png';
+    const provisional = `data:image/${mime};base64,${Buffer.from(bytes).toString('base64')}`;
+    const { sealInvoiceImage } = await import('./invoice-images');
+    const sealed = await sealInvoiceImage(provisional);
+    if (!sealed) {
+      this.issue({ message: `${label} must be a PNG or JPG image.`, section: 'files', field });
+      return null;
+    }
+    return sealed;
   }
 
   private static formatDate(ymd: string): string {
@@ -293,7 +294,7 @@ class InvoiceBuilder {
     }
   }
 
-  public assemble(files: FilesData): InvoiceData {
+  public async assemble(files: FilesData): Promise<InvoiceData> {
     const mode = this.str('mode', 'no_tax');
     const modeInfo = INVOICE_MODES[mode] || INVOICE_MODES['no_tax'];
     const india = modeInfo.india;
@@ -494,10 +495,17 @@ class InvoiceBuilder {
     // Line items
     const items: InvoiceItem[] = [];
     const rawItems = Array.isArray(this.post.items) ? this.post.items : [];
+    if (rawItems.length > MAX_ITEMS) {
+      this.issue({
+        message: `A maximum of ${MAX_ITEMS} line items is allowed.`,
+        section: 'items',
+        field: 'description',
+      });
+    }
     let row = 0;
 
-    for (const raw of rawItems) {
-      if (!raw || typeof raw !== 'object') continue;
+    for (const raw of rawItems.slice(0, MAX_ITEMS)) {
+      if (!isRecord(raw)) continue;
 
       const desc = this.str('description', '', raw, 1000);
       const hsn = this.str('hsn', '', raw, 12);
@@ -668,7 +676,7 @@ class InvoiceBuilder {
     }
 
     // Payment details
-    const bankSrc = (this.post.bank && typeof this.post.bank === 'object') ? this.post.bank : {};
+    const bankSrc = isRecord(this.post.bank) ? this.post.bank : {};
     const bankFields = {
       account_name: 'Account name',
       bank_name: 'Bank',
@@ -767,14 +775,14 @@ class InvoiceBuilder {
       notes: this.str('notes', '', null, 1500),
       terms: this.str('terms', '', null, 2000),
       declaration,
-      logo: this.image(files, 'logo', 'Logo'),
-      signature: this.image(files, 'signature', 'Signature / company chop'),
+      logo: await this.image(files, 'logo', 'Logo'),
+      signature: await this.image(files, 'signature', 'Signature / company chop'),
     };
   }
 }
 
-export function buildInvoice(post: PostData, files: FilesData = {}): InvoiceBuildResult {
+export async function buildInvoice(post: PostData, files: FilesData = {}): Promise<InvoiceBuildResult> {
   const builder = new InvoiceBuilder(post);
-  const data = builder.assemble(files);
+  const data = await builder.assemble(files);
   return { data, errors: builder.validationErrors(), issues: builder.validationIssues() };
 }

@@ -1,6 +1,5 @@
 "use client";
 
-import JSZip from "jszip";
 import { buildOutputFilename } from "@/lib/image/compress";
 import type { CompressorSettings, FileItemState } from "./types";
 
@@ -45,6 +44,7 @@ export default function ResultCard({ items, settings, activeId }: Props) {
           type="button"
           className="dt-btn"
           onClick={async () => {
+            const { default: JSZip } = await import("jszip");
             const zip = new JSZip();
             for (const item of done) {
               const r = item.result!;

@@ -3,7 +3,7 @@
  * Generates both preview HTML and PDF-ready HTML (without mPDF).
  */
 
-import type { InvoiceData, InvoiceItem, Party, TaxLine, TaxSummary } from './invoice-build';
+import type { InvoiceData, Party } from './invoice-build';
 import { formatMoney, formatNumber, formatQty, formatPct } from './format';
 
 // HTML escaping
@@ -297,9 +297,15 @@ function partialTerms(inv: InvoiceData): string {
   return html ? `<div class="terms">${html}</div>` : '';
 }
 
+function safeImageSrc(src: string | null | undefined): string {
+  if (!src || !/^data:image\/(png|jpeg);base64,[a-z0-9+/=]+$/i.test(src)) return '';
+  return src;
+}
+
 function partialSignature(inv: InvoiceData): string {
-  const img = inv.signature
-    ? `<img class="sig-img" src="${inv.signature}" alt="" />`
+  const src = safeImageSrc(inv.signature);
+  const img = src
+    ? `<img class="sig-img" src="${src}" alt="" />`
     : '&nbsp;';
   
   return '<table class="signature"><tr><td class="sig-gap"></td><td class="sig-cell">' +
@@ -309,7 +315,8 @@ function partialSignature(inv: InvoiceData): string {
 }
 
 function partialLogo(inv: InvoiceData, className = 'logo'): string {
-  return inv.logo ? `<img class="${e(className)}" src="${inv.logo}" alt="" />` : '';
+  const src = safeImageSrc(inv.logo);
+  return src ? `<img class="${e(className)}" src="${src}" alt="" />` : '';
 }
 
 function partialTitle(inv: InvoiceData): string {

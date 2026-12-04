@@ -1,11 +1,18 @@
 import { buildInvoice, formatMoney, invoicePreviewHtml, parseInvoiceFormData } from "@/lib/invoice";
+import { enforceInvoiceLimit, readLimitedBody, requestWithBody } from "@/lib/invoice/request-guard";
 
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
+  const limited = await enforceInvoiceLimit(request, "preview");
+  if (limited) return limited;
   try {
-    const { post, files } = await parseInvoiceFormData(request);
-    const { data: invoice, errors, issues } = buildInvoice(post, files);
+    const body = await readLimitedBody(request);
+    if (!body) {
+      return Response.json({ ok: false, errors: ["Invoice upload is too large."] }, { status: 413 });
+    }
+    const { post, files } = await parseInvoiceFormData(requestWithBody(request, body));
+    const { data: invoice, errors, issues } = await buildInvoice(post, files);
 
     return Response.json(
       {

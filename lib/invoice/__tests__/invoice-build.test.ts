@@ -4,7 +4,7 @@
 import { buildInvoice } from "../invoice-build";
 
 describe("buildInvoice", () => {
-  it("builds a minimal no-tax invoice", () => {
+  it("builds a minimal no-tax invoice", async () => {
     const post = {
       mode: "no_tax",
       template: "classic",
@@ -15,15 +15,15 @@ describe("buildInvoice", () => {
       buyer: { name: "Buyer Co", country: "Hong Kong" },
       items: [{ description: "Service", qty: "1", price: "100" }],
     };
-    const { data, errors, issues } = buildInvoice(post);
+    const { data, errors, issues } = await buildInvoice(post);
     expect(errors).toEqual([]);
     expect(issues).toEqual([]);
     expect(data.grand_total).toBeGreaterThan(0);
     expect(data.currency).toBe("HKD");
   });
 
-  it("returns structured issues for a missing required fields", () => {
-    const { errors, issues } = buildInvoice({ mode: "no_tax", items: [{}] });
+  it("returns structured issues for a missing required fields", async () => {
+    const { errors, issues } = await buildInvoice({ mode: "no_tax", items: [{}] });
     expect(errors.length).toBeGreaterThan(0);
     expect(issues.length).toBe(errors.length);
     const numberIssue = issues.find((i) => i.field === "invoice_number");

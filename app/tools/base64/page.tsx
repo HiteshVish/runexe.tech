@@ -1,5 +1,5 @@
 import Base64App from "@/components/tools/Base64App";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolApp, toolsCrumb } from "@/components/seo/JsonLd";
 import ToolGuide, { type GuideFaq, type GuideSection } from "@/components/seo/ToolGuide";
 import { SITE_URL, pageMetadata } from "@/lib/seo/site";
 
@@ -73,7 +73,7 @@ const appLd = toolApp("base64", {
 export default function Base64Page() {
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}/tools/base64`, faq))} />
+      <JsonLd data={graph(toolsCrumb("Base64 Encoder & Decoder", "/tools/base64"), appLd, faqPage(`${SITE_URL}/tools/base64`, faq))} />
       <Base64App />
       <ToolGuide
         tool="base64"

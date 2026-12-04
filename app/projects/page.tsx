@@ -1,5 +1,5 @@
 import Link from "next/link";
-import JsonLd, { graph } from "@/components/seo/JsonLd";
+import JsonLd, { breadcrumbList, graph } from "@/components/seo/JsonLd";
 import ProjectsShowcase from "@/components/projects/ProjectsShowcase";
 import PageMotion from "@/components/site/PageMotion";
 import { ORG_ID, SITE_URL, WEBSITE_ID, pageMetadata } from "@/lib/seo/site";
@@ -15,7 +15,10 @@ export const metadata = pageMetadata({
   path: "/projects",
 });
 
-const ld = graph({
+const ld = graph(breadcrumbList([
+  { name: "Home", path: "/" },
+  { name: "Projects", path: "/projects" },
+]), {
   "@type": "CollectionPage",
   "@id": `${SITE_URL}/projects#page`,
   url: `${SITE_URL}/projects`,

@@ -1,5 +1,5 @@
 import UuidGeneratorApp from "@/components/tools/UuidGeneratorApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolApp, toolsCrumb } from "@/components/seo/JsonLd";
 import ToolGuide, { type GuideFaq, type GuideSection } from "@/components/seo/ToolGuide";
 import { SITE_URL, pageMetadata } from "@/lib/seo/site";
 
@@ -72,7 +72,7 @@ const appLd = toolApp("uuid-generator", {
 export default function UuidGeneratorPage() {
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}/tools/uuid-generator`, faq))} />
+      <JsonLd data={graph(toolsCrumb("UUID Generator", "/tools/uuid-generator"), appLd, faqPage(`${SITE_URL}/tools/uuid-generator`, faq))} />
       <UuidGeneratorApp />
       <ToolGuide
         tool="uuid-generator"

@@ -1,4 +1,4 @@
-import type { BufferbloatGrade, EngineCallbacks, EngineProgress, SpeedSample, SpeedTestResult, TestPhase } from "./types";
+import type { BufferbloatGrade, EngineCallbacks, SpeedSample, SpeedTestResult, TestPhase } from "./types";
 
 const PING_URL = "/api/speed-test/ping";
 const DOWNLOAD_URL = "/api/speed-test/download";

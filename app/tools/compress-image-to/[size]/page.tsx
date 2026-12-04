@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import ImageCompressorApp from "@/components/tools/ImageCompressor/ImageCompressorApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolsCrumb, webAppAtPath } from "@/components/seo/JsonLd";
 import ToolGuide from "@/components/seo/ToolGuide";
-import {
-  IMAGE_COMPRESSOR_DESCRIPTION,
-  imageCompressorFaq,
-  imageCompressorSections,
-} from "@/lib/image/tool-content";
+import { imageCompressorFaq, imageCompressorSections } from "@/lib/image/tool-content";
 import {
   COMPRESS_TARGET_SLUGS,
   TARGET_BYTES,
@@ -18,19 +15,15 @@ import { SITE_URL, pageMetadata } from "@/lib/seo/site";
 
 type Props = { params: Promise<{ size: string }> };
 
+export const dynamicParams = false;
+
 export function generateStaticParams() {
   return COMPRESS_TARGET_SLUGS.map((size) => ({ size }));
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { size } = await params;
-  if (!isCompressTargetSlug(size)) {
-    return pageMetadata({
-      title: "Compress Image Online | RunExe",
-      description: IMAGE_COMPRESSOR_DESCRIPTION,
-      path: "/tools/image-compressor",
-    });
-  }
+  if (!isCompressTargetSlug(size)) return { robots: { index: false, follow: false } };
   const meta = landingMeta(size);
   return pageMetadata({
     title: meta.title,
@@ -41,26 +34,21 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function CompressImageToPage({ params }: Props) {
   const { size } = await params;
-  if (!isCompressTargetSlug(size)) {
-    return (
-      <ImageCompressorApp
-        headerTitle="Image Compressor"
-        headerLead={IMAGE_COMPRESSOR_DESCRIPTION}
-      />
-    );
-  }
+  if (!isCompressTargetSlug(size)) notFound();
 
-  const meta = landingMeta(size as CompressTargetSlug);
-  const bytes = TARGET_BYTES[size as CompressTargetSlug];
-  const appLd = toolApp("image-compressor", {
+  const meta = landingMeta(size);
+  const bytes = TARGET_BYTES[size];
+  const appLd = webAppAtPath({
+    name: meta.h1,
+    path: meta.path,
     description: meta.description,
     category: "MultimediaApplication",
-    features: [`Compress images to about ${meta.title}`, "Browser-only processing"],
+    features: ["Compress toward a chosen file size", "Browser-only processing"],
   });
 
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}${meta.path}`, imageCompressorFaq))} />
+      <JsonLd data={graph(toolsCrumb(meta.h1, meta.path), appLd, faqPage(`${SITE_URL}${meta.path}`, imageCompressorFaq))} />
       <ImageCompressorApp
         headerTitle={meta.h1}
         headerLead={meta.lead}

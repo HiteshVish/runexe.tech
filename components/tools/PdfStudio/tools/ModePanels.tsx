@@ -169,7 +169,7 @@ export default function ModePanels() {
         <div className="ps-block">
           <h3>Split / extract</h3>
           <label>Page ranges</label>
-          <input value={ranges} onChange={(e) => setRanges(e.target.value)} placeholder="1-3, 5, 8-10" />
+          <input aria-label="Page ranges" value={ranges} onChange={(e) => setRanges(e.target.value)} placeholder="1-3, 5, 8-10" />
           <div className="ps-actions ps-actions--stack">
             <button
               type="button"
@@ -191,7 +191,7 @@ export default function ModePanels() {
             </button>
           </div>
           <label>Every N pages</label>
-          <input type="number" min={1} value={everyN} onChange={(e) => setEveryN(Number(e.target.value) || 1)} />
+          <input aria-label="Every N pages" type="number" min={1} value={everyN} onChange={(e) => setEveryN(Number(e.target.value) || 1)} />
           <div className="ps-actions">
             <button type="button" className="ps-btn" onClick={() => void splitDownload(splitEveryN(primarySource?.pageCount ?? 0, everyN))}>
               Split every N (ZIP)
@@ -207,6 +207,7 @@ export default function ModePanels() {
           <canvas
             ref={sigCanvasRef}
             className="ps-sig-pad"
+            aria-label="Signature drawing pad. Upload a signature image if you cannot draw."
             width={560}
             height={256}
             onPointerDown={(e) => {
@@ -313,7 +314,7 @@ export default function ModePanels() {
         <div className="ps-block">
           <h3>Compress</h3>
           <label>Preset</label>
-          <select value={compressPreset} onChange={(e) => setCompressPreset(e.target.value as CompressPreset)}>
+          <select aria-label="Compression preset" value={compressPreset} onChange={(e) => setCompressPreset(e.target.value as CompressPreset)}>
             <option value="lossless">Lossless optimize</option>
             <option value="high">High quality (raster)</option>
             <option value="balanced">Balanced (raster)</option>
@@ -323,7 +324,7 @@ export default function ModePanels() {
           {compressPreset === "target" && (
             <>
               <label>Target size</label>
-              <select value={targetKb} onChange={(e) => setTargetKb(Number(e.target.value))}>
+              <select aria-label="Target size" value={targetKb} onChange={(e) => setTargetKb(Number(e.target.value))}>
                 {[50, 100, 200, 500, 1024, 2048].map((n) => (
                   <option key={n} value={n}>
                     {n >= 1024 ? `${n / 1024} MB` : `${n} KB`}
@@ -391,7 +392,7 @@ function CropControls() {
         Sets a crop box inset on export (preview shows a guide). Cropping alone does not securely erase hidden content.
       </p>
       <label>Margin (pt)</label>
-      <input type="number" min={0} value={margin} onChange={(e) => setMargin(Number(e.target.value) || 0)} />
+      <input aria-label="Margin in points" type="number" min={0} value={margin} onChange={(e) => setMargin(Number(e.target.value) || 0)} />
       <div className="ps-actions">
         <button
           type="button"
@@ -526,13 +527,13 @@ function MetadataEditor() {
         Edits Title, Author, Subject and Keywords. Strip removes those fields and Producer/Creator — not full sanitization.
       </p>
       <label>Title</label>
-      <input value={title} onChange={(e) => setTitle(e.target.value)} />
+      <input aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} />
       <label>Author</label>
-      <input value={author} onChange={(e) => setAuthor(e.target.value)} />
+      <input aria-label="Author" value={author} onChange={(e) => setAuthor(e.target.value)} />
       <label>Subject</label>
-      <input value={subject} onChange={(e) => setSubject(e.target.value)} />
+      <input aria-label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} />
       <label>Keywords</label>
-      <input value={keywords} onChange={(e) => setKeywords(e.target.value)} />
+      <input aria-label="Keywords" value={keywords} onChange={(e) => setKeywords(e.target.value)} />
       <div className="ps-actions ps-actions--stack">
         <button type="button" className="ps-btn ps-btn--primary" onClick={() => void applyMeta(false)}>
           Save metadata PDF

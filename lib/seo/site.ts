@@ -25,12 +25,12 @@ export const SERVICES = [
   {
     name: "Custom Software",
     description:
-      "Bespoke platforms and internal tools engineered around your exact workflows — from ERP layers to data-heavy dashboards.",
+      "Bespoke platforms, websites and internal tools engineered around your workflows — including the business processes you want to automate.",
   },
   {
     name: "AI Automation",
     description:
-      "LLM agents, intelligent pipelines and decision automation that remove manual work and compound over time.",
+      "LLM agents and pipelines that automate repeatable business work, from decisions to the handoffs a team repeats every day.",
   },
   {
     name: "Mobile Apps",
@@ -247,7 +247,11 @@ type PageSeo = {
   path: string;
 };
 
-/** Per-page metadata: absolute title, canonical, Open Graph and Twitter. */
+/**
+ * Absolute title, canonical, Open Graph and Twitter text.
+ * Share images come from each route's opengraph-image file (1200×630), not from this helper,
+ * so a metadata image does not replace the generated card.
+ */
 export function pageMetadata({ title, description, path }: PageSeo): Metadata {
   return {
     title: { absolute: title },

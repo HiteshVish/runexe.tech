@@ -1,4 +1,3 @@
-// @ts-nocheck
 /**
  * Optional worker entry: encodes a blob via OffscreenCanvas when available.
  * Fallback is main-thread processing in ImageCompressorApp.

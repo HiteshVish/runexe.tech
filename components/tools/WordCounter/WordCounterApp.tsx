@@ -146,44 +146,44 @@ export default function WordCounterApp({
           {liveMsg || ariaSummary}
         </p>
 
-        <div className="wc-stats" role="list">
-          <div className={`wc-stat ${hi("words") ? "wc-stat--hi" : ""}`}>
-            <dt>Words</dt>
-            <dd>{stats.words}</dd>
-          </div>
-          <div className={`wc-stat ${hi("graphemes") ? "wc-stat--hi" : ""}`}>
-            <dt>Graphemes</dt>
-            <dd>{graphemes}</dd>
-          </div>
-          <div className={`wc-stat ${hi("charsWith") ? "wc-stat--hi" : ""}`}>
-            <dt>Characters (with spaces)</dt>
-            <dd>{stats.charsWithSpaces}</dd>
-          </div>
-          <div className={`wc-stat ${hi("charsNo") ? "wc-stat--hi" : ""}`}>
-            <dt>Characters (no spaces)</dt>
-            <dd>{stats.charsWithoutSpaces}</dd>
-          </div>
-          <div className="wc-stat">
-            <dt>Sentences</dt>
-            <dd>{stats.sentences}</dd>
-          </div>
-          <div className="wc-stat">
-            <dt>Paragraphs</dt>
-            <dd>{stats.paragraphs}</dd>
-          </div>
-          <div className="wc-stat">
-            <dt>Lines</dt>
-            <dd>{stats.lines}</dd>
-          </div>
-          <div className={`wc-stat ${hi("read") ? "wc-stat--hi" : ""}`}>
-            <dt>Reading (~220 wpm)</dt>
-            <dd>{formatMin(stats.readMinutes, stats.words > 0)}</dd>
-          </div>
-          <div className={`wc-stat ${hi("speak") ? "wc-stat--hi" : ""}`}>
-            <dt>Speaking (~130 wpm)</dt>
-            <dd>{formatMin(stats.speakMinutes, stats.words > 0)}</dd>
-          </div>
-        </div>
+        <ul className="wc-stats">
+          <li className={`wc-stat ${hi("words") ? "wc-stat--hi" : ""}`}>
+            <span className="wc-stat-label">Words</span>
+            <span className="wc-stat-value">{stats.words}</span>
+          </li>
+          <li className={`wc-stat ${hi("graphemes") ? "wc-stat--hi" : ""}`}>
+            <span className="wc-stat-label">Graphemes</span>
+            <span className="wc-stat-value">{graphemes}</span>
+          </li>
+          <li className={`wc-stat ${hi("charsWith") ? "wc-stat--hi" : ""}`}>
+            <span className="wc-stat-label">Characters (with spaces)</span>
+            <span className="wc-stat-value">{stats.charsWithSpaces}</span>
+          </li>
+          <li className={`wc-stat ${hi("charsNo") ? "wc-stat--hi" : ""}`}>
+            <span className="wc-stat-label">Characters (no spaces)</span>
+            <span className="wc-stat-value">{stats.charsWithoutSpaces}</span>
+          </li>
+          <li className="wc-stat">
+            <span className="wc-stat-label">Sentences</span>
+            <span className="wc-stat-value">{stats.sentences}</span>
+          </li>
+          <li className="wc-stat">
+            <span className="wc-stat-label">Paragraphs</span>
+            <span className="wc-stat-value">{stats.paragraphs}</span>
+          </li>
+          <li className="wc-stat">
+            <span className="wc-stat-label">Lines</span>
+            <span className="wc-stat-value">{stats.lines}</span>
+          </li>
+          <li className={`wc-stat ${hi("read") ? "wc-stat--hi" : ""}`}>
+            <span className="wc-stat-label">Reading (~220 wpm)</span>
+            <span className="wc-stat-value">{formatMin(stats.readMinutes, stats.words > 0)}</span>
+          </li>
+          <li className={`wc-stat ${hi("speak") ? "wc-stat--hi" : ""}`}>
+            <span className="wc-stat-label">Speaking (~130 wpm)</span>
+            <span className="wc-stat-value">{formatMin(stats.speakMinutes, stats.words > 0)}</span>
+          </li>
+        </ul>
 
         <p className="qr-section-title">Character limits</p>
         <div className="ic-chips">

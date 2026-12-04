@@ -3,7 +3,6 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { resolveAdminSessionSecret } from "@/lib/blog/admin-defaults";
 import { authenticateAdminUser } from "@/lib/blog/admin-users";
 import { getBlogDb, persistDbAndSync } from "@/lib/blog/db";
-import { SESSION_COOKIE } from "@/lib/blog/admin-session";
 
 export { SESSION_COOKIE } from "@/lib/blog/admin-session";
 
@@ -11,26 +10,30 @@ const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7;
 
 type SessionPayload = { email: string; exp: number };
 
-/** Login credentials live in SQLite; session signing always has a resolvable secret. */
+/** Null when BLOG_ADMIN_SECRET is missing or shorter than 32 characters. */
 export function adminAuthConfigError(): string | null {
-  return null;
+  return resolveAdminSessionSecret() ? null : "Admin login is not configured.";
 }
 
-function getSecret(): string {
+function getSecret(): string | null {
   return resolveAdminSessionSecret();
 }
 
-function sign(payloadB64: string): string {
-  return createHmac("sha256", getSecret()).update(payloadB64).digest("base64url");
+function sign(payloadB64: string): string | null {
+  const secret = getSecret();
+  if (!secret) return null;
+  return createHmac("sha256", secret).update(payloadB64).digest("base64url");
 }
 
-export function createSessionToken(email: string): string {
+export function createSessionToken(email: string, maxAgeSec = SESSION_MAX_AGE_SEC): string | null {
   const payload: SessionPayload = {
     email,
-    exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SEC,
+    exp: Math.floor(Date.now() / 1000) + maxAgeSec,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  return `${payloadB64}.${sign(payloadB64)}`;
+  const signature = sign(payloadB64);
+  if (!signature) return null;
+  return `${payloadB64}.${signature}`;
 }
 
 export function verifySessionToken(token: string | undefined): SessionPayload | null {
@@ -43,6 +46,7 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
 
   try {
     const expected = sign(payloadB64);
+    if (!expected) return null;
     const a = Buffer.from(sig);
     const b = Buffer.from(expected);
     if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
@@ -76,14 +80,14 @@ export function clearSessionCookieOptions() {
   };
 }
 
-/** Verifies credentials against the SQLite admin_users table only. */
+/** Verifies credentials against the SQLite admin_users table only. Persists locks and last-login updates. */
 export async function verifyAdminCredentials(
   email: string,
   password: string,
 ): Promise<{ ok: true; email: string; name: string } | { ok: false }> {
   const db = await getBlogDb();
   const user = authenticateAdminUser(db, email, password);
-  if (!user) return { ok: false };
   await persistDbAndSync(db);
+  if (!user) return { ok: false };
   return { ok: true, email: user.email, name: user.name };
 }

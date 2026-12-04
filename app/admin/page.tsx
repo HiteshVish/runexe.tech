@@ -1,9 +1,11 @@
 import Link from "next/link";
 import GenerateWithAi from "@/components/admin/GenerateWithAi";
 import PostsTable from "@/components/admin/PostsTable";
+import { requireAdminPage } from "@/lib/blog/admin-page-guard";
 import { getAllPostsAdmin } from "@/lib/blog/posts";
 
 export default async function AdminDashboardPage() {
+  await requireAdminPage();
   const posts = await getAllPostsAdmin();
   const drafts = posts.filter((p) => p.status === "draft").length;
   const live = posts.length - drafts;

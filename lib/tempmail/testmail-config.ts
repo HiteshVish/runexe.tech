@@ -1,3 +1,17 @@
-/** Server-only Testmail credentials (API route imports only — not exposed to the browser). */
-export const TESTMAIL_APIKEY = "540735cd-fb09-4ee1-9b15-4aa71977f1b6";
-export const TESTMAIL_NAMESPACE = "z8itp";
+import "server-only";
+
+/** Server-only Testmail credentials. Never import this from a client component. */
+export function resolveTestmailApiKey(): string {
+  return process.env.TESTMAIL_APIKEY?.trim() ?? "";
+}
+
+export function resolveTestmailNamespace(): string {
+  return process.env.TESTMAIL_NAMESPACE?.trim() ?? "";
+}
+
+export function testmailConfigError(): string | null {
+  if (!resolveTestmailApiKey() || !resolveTestmailNamespace()) {
+    return "Temporary email is not configured.";
+  }
+  return null;
+}

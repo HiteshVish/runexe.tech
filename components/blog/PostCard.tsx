@@ -1,4 +1,5 @@
 import Link from "next/link";
+import CoverImage from "@/components/blog/CoverImage";
 import { formatPostDate, type BlogPost } from "@/lib/blog/types";
 import { ArrowIcon } from "./icons";
 
@@ -7,8 +8,7 @@ export default function PostCard({ post, compact = false }: { post: BlogPost; co
     <Link href={`/blog/${post.slug}`} className="bl-card" data-spot>
       <span className="bl-glow" aria-hidden="true" />
       <div className="bl-cover">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={post.cover} alt={post.coverAlt} width={1376} height={768} loading="lazy" decoding="async" />
+        <CoverImage src={post.cover} alt={post.coverAlt} sizes="(max-width: 700px) 100vw, 400px" />
       </div>
       <div className="bl-card-body">
         <div className="bl-card-text">

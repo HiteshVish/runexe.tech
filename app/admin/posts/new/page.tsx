@@ -1,7 +1,9 @@
 import PostForm from "@/components/admin/PostForm";
+import { requireAdminPage } from "@/lib/blog/admin-page-guard";
 import { emptyPost } from "@/lib/blog/default-post";
 
-export default function AdminNewPostPage() {
+export default async function AdminNewPostPage() {
+  await requireAdminPage();
   return (
     <>
       <h1 className="adm-title">New post</h1>

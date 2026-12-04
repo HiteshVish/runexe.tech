@@ -10,7 +10,14 @@ export const passwordSections: GuideSection[] = [
   },
   {
     heading: "Privacy",
-    body: "Passwords are generated locally in your tab. They are not sent to RunExe servers and are not saved in localStorage or the URL.",
+    body: "Passwords are generated locally in your tab with crypto.getRandomValues. Character choice uses rejection sampling so the result is not biased by modulo wraparound. Passwords are not sent to RunExe servers and are not saved in localStorage or the URL. If Web Crypto is missing, generation stops instead of using Math.random.",
+  },
+  {
+    heading: "Limitations",
+    list: [
+      "The bit-strength figure is an estimate of the character pool, not a guarantee that a particular website will accept the password.",
+      "A passphrase is only as strong as the word list and the number of words. The estimate is not a password-manager audit.",
+    ],
   },
   {
     heading: "How to use it",

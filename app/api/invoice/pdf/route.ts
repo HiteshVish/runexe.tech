@@ -2,6 +2,7 @@ import chromium from "@sparticuz/chromium-min";
 import puppeteer from "puppeteer-core";
 import { buildInvoice, invoiceFilename, parseInvoiceFormData, renderInvoice } from "@/lib/invoice";
 import type { InvoiceData } from "@/lib/invoice";
+import { enforceInvoiceLimit, escapeHtml, readLimitedBody, requestWithBody } from "@/lib/invoice/request-guard";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -23,17 +24,36 @@ function wantsJsonResponse(request: Request): boolean {
   return accept.includes("application/json");
 }
 
+const CHROMIUM_PACK_VERSION = "158.0.0";
+
+/** Local Chrome is a normal desktop binary. These flags belong only to the serverless shell. */
+const LOCAL_CHROME_BLOCKED_ARGS = [
+  "--no-sandbox",
+  "--disable-setuid-sandbox",
+  "--disable-web-security",
+  "--allow-running-insecure-content",
+  "--headless",
+];
+
+function chromiumPackUrl(): string {
+  const arch = process.arch === "arm64" ? "arm64" : "x64";
+  return `https://github.com/Sparticuz/chromium/releases/download/v${CHROMIUM_PACK_VERSION}/chromium-v${CHROMIUM_PACK_VERSION}-pack.${arch}.tar`;
+}
+
+function localChromeArgs(): string[] {
+  return chromium.args.filter(
+    (arg) => !LOCAL_CHROME_BLOCKED_ARGS.some((blocked) => arg === blocked || arg.startsWith(`${blocked}=`) || arg.startsWith(`${blocked}'`)),
+  );
+}
+
 async function launchBrowser() {
-  const launchOpts = {
-    args: chromium.args,
-    defaultViewport: chromium.defaultViewport,
-    headless: chromium.headless,
-  };
   try {
-    const executablePath = await chromium.executablePath(
-      `https://github.com/Sparticuz/chromium/releases/download/v133.0.0/chromium-v133.0.0-pack.tar`,
-    );
-    return puppeteer.launch({ ...launchOpts, executablePath });
+    const executablePath = await chromium.executablePath(chromiumPackUrl());
+    return await puppeteer.launch({
+      args: chromium.args,
+      executablePath,
+      headless: "shell",
+    });
   } catch (primary) {
     const local =
       process.env.CHROME_PATH ||
@@ -41,24 +61,33 @@ async function launchBrowser() {
       (process.platform === "linux" ? "/usr/bin/google-chrome" : undefined);
     if (!local) throw primary;
     return puppeteer.launch({
-      ...launchOpts,
+      args: localChromeArgs(),
       executablePath: local,
-      args: [...chromium.args, "--no-sandbox", "--disable-setuid-sandbox"],
+      headless: true,
     });
   }
 }
 
+const PDF_RENDER_TIMEOUT_MS = 20_000;
+
 export async function POST(request: Request) {
-  const { post, files } = await parseInvoiceFormData(request);
-  const { data: invoice, errors, issues } = buildInvoice(post, files);
+  const limited = await enforceInvoiceLimit(request, "pdf");
+  if (limited) return limited;
+
+  const body = await readLimitedBody(request);
+  if (!body) {
+    return Response.json({ ok: false, errors: ["Invoice upload is too large."] }, { status: 413 });
+  }
+  const { post, files } = await parseInvoiceFormData(requestWithBody(request, body));
+  const { data: invoice, errors, issues } = await buildInvoice(post, files);
 
   if (errors.length > 0) {
     if (wantsJsonResponse(request)) {
-      return Response.json({ ok: false, errors, issues }, { status: 422 });
+      return Response.json({ ok: false, errors, issues }, { status: 422, headers: { "Cache-Control": "no-store" } });
     }
     return new Response(
-      `<!DOCTYPE html><html><body><h1>Please fix these details</h1><ul>${errors.map((e) => `<li>${e}</li>`).join("")}</ul><a href="/tools/invoice">Back</a></body></html>`,
-      { status: 422, headers: { "Content-Type": "text/html; charset=utf-8" } },
+      `<!DOCTYPE html><html><body><h1>Please fix these details</h1><ul>${errors.map((err) => `<li>${escapeHtml(err)}</li>`).join("")}</ul><a href="/tools/invoice">Back</a></body></html>`,
+      { status: 422, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } },
     );
   }
 
@@ -70,22 +99,44 @@ export async function POST(request: Request) {
     browser = await launchBrowser();
 
     const page = await browser.newPage();
-    await page.setContent(html, { waitUntil: "load" });
-    const pdf = await page.pdf({
-      format: "A4",
-      printBackground: true,
-      margin: {
-        top: `${PAGE_MARGIN_MM.top}mm`,
-        right: `${PAGE_MARGIN_MM.right}mm`,
-        bottom: `${PAGE_MARGIN_MM.bottom}mm`,
-        left: `${PAGE_MARGIN_MM.left}mm`,
+    page.setDefaultTimeout(PDF_RENDER_TIMEOUT_MS);
+    await page.setRequestInterception(true);
+    page.on("request", (req) => {
+      const url = req.url();
+      if (url.startsWith("data:") || url === "about:blank") req.continue();
+      else req.abort();
+    });
+    const pdf = await Promise.race([
+      (async () => {
+        await page.setContent(html, { waitUntil: "domcontentloaded", timeout: PDF_RENDER_TIMEOUT_MS });
+        return page.pdf({
+          format: "A4",
+          printBackground: true,
+          margin: {
+            top: `${PAGE_MARGIN_MM.top}mm`,
+            right: `${PAGE_MARGIN_MM.right}mm`,
+            bottom: `${PAGE_MARGIN_MM.bottom}mm`,
+            left: `${PAGE_MARGIN_MM.left}mm`,
+          },
+        });
+      })(),
+      new Promise<never>((_, reject) => {
+        setTimeout(() => reject(new Error("pdf-timeout")), PDF_RENDER_TIMEOUT_MS);
+      }),
+    ]);
+
+    const pdfBytes = Buffer.from(pdf);
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(pdfBytes);
+        controller.close();
       },
     });
-
-    return new Response(Buffer.from(pdf), {
+    return new Response(stream, {
       headers: {
         "Content-Type": "application/pdf",
         "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store",
       },
     });
   } catch (ex) {

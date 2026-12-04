@@ -307,9 +307,13 @@ html[data-theme="dark"] .qr-page {
 .qr-landing-nav nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 10px 16px;
 }
 .qr-landing-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 2px;
   font-size: 0.84rem;
   color: var(--crimson);
   text-decoration: none;

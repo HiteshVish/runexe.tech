@@ -3,7 +3,7 @@ export const PASSWORD_LENGTHS = [8, 12, 16, 20, 24, 32] as const;
 export type PasswordLengthSlug = (typeof PASSWORD_LENGTHS)[number];
 
 export function isPasswordLength(s: string): s is `${PasswordLengthSlug}` {
-  return (PASSWORD_LENGTHS as readonly number[]).includes(parseInt(s, 10));
+  return (PASSWORD_LENGTHS as readonly number[]).some((n) => String(n) === s);
 }
 
 export function passwordLandingMeta(length: PasswordLengthSlug) {

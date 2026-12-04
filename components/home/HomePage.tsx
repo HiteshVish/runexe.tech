@@ -2,9 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import homeBody from "@/lib/home/home-body";
-import { initRunexeHome } from "@/lib/home/runexe-home";
 import "@/styles/home.css";
-import "lenis/dist/lenis.css";
 
 // The markup is a constant string, so the server and the client always render
 // the same HTML and the page is visible before any script has run.
@@ -18,13 +16,24 @@ export default function HomePage() {
     if (!root) return;
 
     let cleanup: (() => void) | undefined;
-    try {
-      cleanup = initRunexeHome();
-    } catch (err) {
-      console.error("Home page animations failed to start", err);
-    }
+    let cancelled = false;
+    // GSAP is only needed for the intro and scroll scenes. Load it after the
+    // preloader has painted so it does not compete with the first frame.
+    import("@/lib/home/runexe-home")
+      .then((mod) => {
+        if (cancelled) return;
+        try {
+          cleanup = mod.initRunexeHome();
+        } catch (err) {
+          console.error("Home page animations failed to start", err);
+        }
+      })
+      .catch((err) => {
+        console.error("Home page animations failed to load", err);
+      });
 
     return () => {
+      cancelled = true;
       cleanup?.();
       // The script rewrites parts of the DOM (split text, marquee copies,
       // inline styles). Put the original markup back so a re-mount starts clean.

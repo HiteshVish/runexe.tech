@@ -1,5 +1,5 @@
 import Link from "next/link";
-import JsonLd, { graph } from "@/components/seo/JsonLd";
+import JsonLd, { breadcrumbList, graph } from "@/components/seo/JsonLd";
 import PageMotion from "@/components/site/PageMotion";
 import ToolIcon from "@/components/tools/ToolIcon";
 import ToolsDirectory from "@/components/tools/ToolsDirectory";
@@ -18,7 +18,10 @@ export const metadata = pageMetadata({
 const tools = TOOL_KEYS.map((key) => ({ key, ...TOOLS[key] }));
 const inBrowser = tools.filter((t) => t.runsIn === "browser").length;
 
-const ld = graph({
+const ld = graph(breadcrumbList([
+  { name: "Home", path: "/" },
+  { name: "Tools", path: "/tools" },
+]), {
   "@type": "CollectionPage",
   "@id": `${SITE_URL}/tools#page`,
   url: `${SITE_URL}/tools`,

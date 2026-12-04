@@ -31,7 +31,7 @@ export default function AdminLayoutBody({ children }: { children: React.ReactNod
   return (
     <div className="adm-root">
       <AdminNav />
-      <main className="adm-main">{children}</main>
+      <main id="content" className="adm-main" tabIndex={-1}>{children}</main>
     </div>
   );
 }

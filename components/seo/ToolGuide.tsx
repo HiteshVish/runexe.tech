@@ -12,7 +12,10 @@ type ToolGuideProps = {
 };
 
 export default function ToolGuide({ tool, intro, sections = [], faq = [] }: ToolGuideProps) {
-  const related = (Object.keys(TOOLS) as ToolKey[]).filter((k) => k !== tool);
+  const category = TOOLS[tool].category;
+  const related = (Object.keys(TOOLS) as ToolKey[])
+    .filter((k) => k !== tool)
+    .sort((a, b) => Number(TOOLS[b].category === category) - Number(TOOLS[a].category === category));
   return (
     <section className="tool-guide" aria-labelledby={`${tool}-guide-title`}>
       <div className="tg-wrap">

@@ -35,7 +35,7 @@ async function main() {
   console.log("Prompt preview:", art.fluxPrompt.slice(0, 320));
 
   const image = await generateCover(art.fluxPrompt);
-  const cover = saveCover(slug, image.bytes, image.ext);
+  const cover = await saveCover(slug, image.bytes, image.ext);
   console.log("Saved cover:", cover, `${image.width}x${image.height}`, "steps", image.steps);
 
   await withBlogMutation((database) => {

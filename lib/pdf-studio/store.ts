@@ -15,8 +15,6 @@ import type {
 } from "./types";
 import { defaultPageNumbers, newId } from "./types";
 import { validatePdfBytes } from "./validate";
-import { createBlankPdf } from "./engines/export";
-import { loadPdfDocument } from "./engines/pdfjs-loader";
 
 function snapshotFrom(s: DocumentSession): SessionSnapshot {
   return {
@@ -137,7 +135,7 @@ export const usePdfStore = create<Store>((set, get) => ({
 
   setTool(t) {
     const s = get().session;
-    if (!s) return;
+    if (!s || s.tool === t) return;
     set({ session: { ...s, tool: t } });
   },
 
@@ -212,6 +210,7 @@ export const usePdfStore = create<Store>((set, get) => ({
     }
     set({ session: { ...emptySession(mode), processing: "Opening PDF…" } });
     try {
+      const { loadPdfDocument } = await import("./engines/pdfjs-loader");
       const pdf = await loadPdfDocument(bytes);
       const sourceId = newId("doc");
       const source: SourceDoc = {
@@ -273,7 +272,8 @@ export const usePdfStore = create<Store>((set, get) => ({
       const sources: Record<string, SourceDoc> = {};
       const pages: Record<string, PageModel> = {};
       const pageOrder: string[] = [];
-      let name = "merged.pdf";
+      const name = "merged.pdf";
+      const { loadPdfDocument } = await import("./engines/pdfjs-loader");
       for (const f of files) {
         const v = validatePdfBytes(f.bytes, f.name);
         if (!v.ok) throw new Error(v.error);
@@ -329,6 +329,7 @@ export const usePdfStore = create<Store>((set, get) => ({
     const dim = PAGE_SIZES[size];
     const w = landscape ? dim.height : dim.width;
     const h = landscape ? dim.width : dim.height;
+    const { createBlankPdf } = await import("./engines/export");
     const bytes = await createBlankPdf(w, h, 1);
     const sourceId = newId("doc");
     const page = createBlankPage(size, landscape);

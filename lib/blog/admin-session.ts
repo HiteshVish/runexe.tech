@@ -40,7 +40,7 @@ export async function verifySessionTokenEdge(
   token: string | undefined,
   secret: string | undefined,
 ): Promise<boolean> {
-  if (!token || !secret || secret.length < 16) return false;
+  if (!token || !secret || secret.length < 32) return false;
   const dot = token.indexOf(".");
   if (dot < 0) return false;
   const payloadB64 = token.slice(0, dot);

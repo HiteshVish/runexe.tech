@@ -1,16 +1,19 @@
 import { visitorCountry } from "@/lib/invoice";
+import { clientIpFromRequest } from "@/lib/security/client-ip";
+import { enforceInvoiceLimit } from "@/lib/invoice/request-guard";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
+  const limited = await enforceInvoiceLimit(request, "lookup");
+  if (limited) return limited;
   const url = new URL(request.url);
   const override = url.searchParams.get("country");
   if (override && /^[A-Za-z]{2}$/.test(override)) {
     return Response.json({ country: override.toUpperCase() });
   }
 
-  const forwarded = request.headers.get("x-forwarded-for");
-  const ip = forwarded?.split(",")[0]?.trim() || request.headers.get("x-real-ip");
+  const ip = clientIpFromRequest(request);
   const vercelCountry = request.headers.get("x-vercel-ip-country");
   const country =
     visitorCountry(ip) ||

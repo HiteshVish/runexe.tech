@@ -1,5 +1,5 @@
 import HashGeneratorApp from "@/components/tools/HashGeneratorApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolApp, toolsCrumb } from "@/components/seo/JsonLd";
 import ToolGuide, { type GuideFaq, type GuideSection } from "@/components/seo/ToolGuide";
 import { SITE_URL, pageMetadata } from "@/lib/seo/site";
 
@@ -77,7 +77,7 @@ const appLd = toolApp("hash-generator", {
 export default function HashGeneratorPage() {
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}/tools/hash-generator`, faq))} />
+      <JsonLd data={graph(toolsCrumb("Hash Generator", "/tools/hash-generator"), appLd, faqPage(`${SITE_URL}/tools/hash-generator`, faq))} />
       <HashGeneratorApp />
       <ToolGuide
         tool="hash-generator"

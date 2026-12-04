@@ -43,55 +43,50 @@ async function resolveNamespaceId(): Promise<string | null> {
     return existing.id;
   }
 
-  const createRes = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(creds.account)}/storage/kv/namespaces`,
-    {
-      method: "POST",
-      headers: { ...auth, "Content-Type": "application/json" },
-      body: JSON.stringify({ title: KV_NAMESPACE_TITLE }),
-      cache: "no-store",
-    },
-  );
-  const createJson = (await createRes.json().catch(() => null)) as
-    | { success?: boolean; result?: { id?: string }; errors?: unknown }
-    | null;
-  if (!createRes.ok || !createJson?.success || !createJson.result?.id) {
-    console.error("[blog-db] KV create failed", createRes.status, createJson);
-    return null;
-  }
-
-  g.__runexeBlogKvNsId = createJson.result.id;
-  return createJson.result.id;
+  console.error("[blog-db] KV namespace runexe-blog-db was not found. This app does not create Cloudflare resources.");
+  return null;
 }
 
 function valueUrl(account: string, namespaceId: string): string {
   return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(account)}/storage/kv/namespaces/${encodeURIComponent(namespaceId)}/values/${encodeURIComponent(KV_DB_KEY)}`;
 }
 
-/** Download the shared blog.db from Cloudflare KV (Vercel multi-instance durable store). */
-export async function pullRemoteBlogDb(): Promise<Buffer | null> {
-  if (!isServerless()) return null;
+export type RemoteBlogOutcome =
+  | { status: "skipped" }
+  | { status: "empty" }
+  | { status: "unavailable" }
+  | { status: "ok"; bytes: Buffer };
+
+/** Download the shared blog.db. A network or auth failure is unavailable, not an empty database. */
+export async function pullRemoteBlogOutcome(): Promise<RemoteBlogOutcome> {
+  if (!isServerless()) return { status: "skipped" };
   try {
     const creds = credentials();
-    if (!creds) return null;
+    if (!creds) return { status: "unavailable" };
     const namespaceId = await resolveNamespaceId();
-    if (!namespaceId) return null;
+    if (!namespaceId) return { status: "unavailable" };
 
     const res = await fetch(valueUrl(creds.account, namespaceId), {
       headers: { Authorization: `Bearer ${creds.token}` },
       cache: "no-store",
     });
-    if (res.status === 404) return null;
+    if (res.status === 404) return { status: "empty" };
     if (!res.ok) {
-      console.error("[blog-db] KV pull failed", res.status, await res.text().catch(() => ""));
-      return null;
+      console.error("[blog-db] KV pull failed", res.status);
+      return { status: "unavailable" };
     }
     const buf = Buffer.from(await res.arrayBuffer());
-    return buf.length > 0 ? buf : null;
+    return buf.length > 0 ? { status: "ok", bytes: buf } : { status: "empty" };
   } catch (err) {
-    console.error("[blog-db] KV pull error", err);
-    return null;
+    console.error("[blog-db] KV pull error", err instanceof Error ? err.name : "error");
+    return { status: "unavailable" };
   }
+}
+
+/** Download the shared blog.db from Cloudflare KV (Vercel multi-instance durable store). */
+export async function pullRemoteBlogDb(): Promise<Buffer | null> {
+  const outcome = await pullRemoteBlogOutcome();
+  return outcome.status === "ok" ? outcome.bytes : null;
 }
 
 /** Upload blog.db so other serverless instances can read the latest drafts/posts. */
@@ -119,6 +114,64 @@ export async function pushRemoteBlogDb(bytes: Buffer): Promise<boolean> {
     return true;
   } catch (err) {
     console.error("[blog-db] KV push error", err);
+    return false;
+  }
+}
+
+async function sharedValueUrl(key: string): Promise<string | null> {
+  if (!isServerless()) return null;
+  const creds = credentials();
+  if (!creds) return null;
+  const namespaceId = await resolveNamespaceId();
+  if (!namespaceId) return null;
+  return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(creds.account)}/storage/kv/namespaces/${encodeURIComponent(namespaceId)}/values/${encodeURIComponent(key)}`;
+}
+
+/** Reads a small shared string from Cloudflare KV. Null when KV is not configured or this is not serverless. */
+export async function readSharedText(key: string): Promise<string | null> {
+  try {
+    const url = await sharedValueUrl(key);
+    const creds = credentials();
+    if (!url || !creds) return null;
+    const res = await fetch(url, {
+      headers: { Authorization: `Bearer ${creds.token}` },
+      cache: "no-store",
+    });
+    if (res.status === 404) return null;
+    if (!res.ok) {
+      console.error("[blog-db] KV read failed", res.status);
+      return null;
+    }
+    const text = await res.text();
+    return text.length > 0 ? text : null;
+  } catch (err) {
+    console.error("[blog-db] KV read error", err);
+    return null;
+  }
+}
+
+/** Writes or deletes a small shared string. False when KV is not configured or this is not serverless. */
+export async function writeSharedText(key: string, value: string): Promise<boolean> {
+  try {
+    const url = await sharedValueUrl(key);
+    const creds = credentials();
+    if (!url || !creds) return false;
+    const res = await fetch(url, {
+      method: value ? "PUT" : "DELETE",
+      headers: {
+        Authorization: `Bearer ${creds.token}`,
+        ...(value ? { "Content-Type": "text/plain" } : {}),
+      },
+      body: value ? value : undefined,
+      cache: "no-store",
+    });
+    if (!res.ok && res.status !== 404) {
+      console.error("[blog-db] KV write failed", res.status);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("[blog-db] KV write error", err);
     return false;
   }
 }

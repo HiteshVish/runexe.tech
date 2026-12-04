@@ -1,4 +1,5 @@
 import { lookupIfsc, lookupPincode, lookupVat } from "@/lib/invoice";
+import { enforceInvoiceLimit } from "@/lib/invoice/request-guard";
 
 export const runtime = "nodejs";
 
@@ -24,6 +25,8 @@ function validate(type: string, q: string): boolean {
 }
 
 export async function GET(request: Request) {
+  const limited = await enforceInvoiceLimit(request, "lookup");
+  if (limited) return limited;
   const url = new URL(request.url);
   const type = (url.searchParams.get("type") || "").toLowerCase();
   let q = (url.searchParams.get("q") || "").toUpperCase().replace(/[\s.\-]/g, "");

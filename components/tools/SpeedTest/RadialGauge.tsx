@@ -106,7 +106,7 @@ export default function RadialGauge({
             <span className={`st-phase-dot${running ? " is-on" : ""}`} />
             <span className="st-phase-label">{phaseLabel(phase, running)}</span>
           </div>
-          <div className="st-speed-row" aria-live="polite">
+          <div className="st-speed-row">
             <span className="st-speed-value">{formatSpeed(smooth)}</span>
             <span className="st-speed-unit">Mbps</span>
           </div>

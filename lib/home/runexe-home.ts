@@ -1,4 +1,3 @@
-// @ts-nocheck — faithful port of legacy inline script
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { getLenis, rewireBackground } from '@/lib/site/site-chrome';
@@ -12,15 +11,13 @@ export function initRunexeHome(): () => void {
    ============================================================ */
 const ac = new AbortController();
 const sig = { signal: ac.signal };           // window / document listeners
-const tickers = [];
-const addTicker = (fn) => { tickers.push(fn); gsap.ticker.add(fn); };
-const timers = new Set();
-const later = (fn, ms) => {
+const timers = new Set<ReturnType<typeof setTimeout>>();
+const later = (fn: () => void, ms: number) => {
   const id = setTimeout(() => { timers.delete(id); fn(); }, ms);
   timers.add(id);
   return id;
 };
-const disposers = [];
+const disposers: Array<() => void> = [];
 let disposed = false;
 
 /* ============================================================
@@ -62,19 +59,19 @@ if (!LITE) {
    7. Text splitting helpers
    ============================================================ */
 // Hero title: build chars from data-text (per segment, so lines can mix colors)
-document.querySelectorAll('#hero-title .seg').forEach(seg => {
+document.querySelectorAll<HTMLElement>('#hero-title .seg').forEach(seg => {
   const text = seg.dataset.text;
   const cls = seg.classList.contains('cr') ? ' cr' : '';
-  seg.innerHTML = text.split('').map(c => `<span class="ch${cls}">${c}</span>`).join('');
+  seg.innerHTML = (text || '').split('').map(c => `<span class="ch${cls}">${c}</span>`).join('');
   seg.setAttribute('aria-hidden', 'true');
 });
 // Section titles / leads: split into words
-document.querySelectorAll('.split-lines').forEach(el => {
-  const walk = (node) => {
+document.querySelectorAll<HTMLElement>('.split-lines').forEach(el => {
+  const walk = (node: Node) => {
     [...node.childNodes].forEach(child => {
       if (child.nodeType === 3) {
         const frag = document.createDocumentFragment();
-        child.textContent.split(/(\s+)/).forEach(tok => {
+        (child.textContent || '').split(/(\s+)/).forEach(tok => {
           if (/^\s+$/.test(tok)) frag.appendChild(document.createTextNode(' '));
           else if (tok) {
             const w = document.createElement('span'); w.className = 'w';
@@ -92,10 +89,16 @@ document.querySelectorAll('.split-lines').forEach(el => {
 /* ============================================================
    8. Preloader → hero intro
    ============================================================ */
-const pre = document.getElementById('preloader');
+const preNode = document.getElementById('preloader');
+if (!(preNode instanceof HTMLElement)) return () => ac.abort();
+const pre: HTMLElement = preNode;
+
+let intro: gsap.core.Timeline | null = null;
+let heroTl: gsap.core.Timeline | null = null;
 
 function heroIntro() {
   const tl = gsap.timeline();
+  heroTl = tl;
   tl.from('#hero-title .ch', { yPercent: 118, rotate: 4, duration: 1, stagger: 0.03, ease: 'power4.out' }, 0)
     .from('.hero-corner', { opacity: 0, scale: .3, duration: .5, stagger: .06 }, 0.2)
     .from('.reveal-load', { y: 34, opacity: 0, duration: .9, stagger: 0.12 }, 0.45)
@@ -109,7 +112,7 @@ function heroIntro() {
     .from('.hero-sheet > span', { y: 10, opacity: 0, duration: .5, stagger: .07 }, 1.2);
 
   // Counters run from zero to the value already in the markup.
-  document.querySelectorAll('#hero [data-count]').forEach(el => {
+  document.querySelectorAll<HTMLElement>('#hero [data-count]').forEach(el => {
     const to = Number(el.dataset.count) || 0;
     const o = { v: 0 };
     el.textContent = '0';
@@ -117,7 +120,7 @@ function heroIntro() {
   });
 
   // Rubber-stamp hits: drop in large, land hard, jolt the card.
-  const jolt = (at) => tl.fromTo('.pipe', { y: 0 }, {
+  const jolt = (at: number) => tl.fromTo('.pipe', { y: 0 }, {
     keyframes: [{ y: 3, duration: .04 }, { y: -1, duration: .07 }, { y: 0, duration: .12 }]
   }, at);
   tl.fromTo('.pipe-row.is-done .stamp',
@@ -130,12 +133,30 @@ function heroIntro() {
   jolt(2.96);
 }
 
+const revealSelectors = ['#hero-title .ch', '.reveal-load', '.hero-visual', '.nav', '.hero-sheet', '.pipe-row', '.pipe-badge', '.hero-corner', '.hero-kicker i', '.pipe-bar span', '.hero-sheet > span'];
+function revealPage() {
+  intro?.kill();
+  heroTl?.kill();
+  document.documentElement.style.overflow = '';
+  if (pre.isConnected) pre.remove();
+  gsap.set(revealSelectors, { clearProps: 'all' });
+}
+
 if (prefersReduced) {
-  pre.remove();
-  gsap.set(['#hero-title .ch', '.reveal-load', '.hero-visual', '.nav', '.hero-sheet'], { clearProps: 'all' });
+  revealPage();
 } else {
   document.documentElement.style.overflow = 'hidden';
-  const intro = gsap.timeline({
+  const bypass = (event: Event) => {
+    if (event.type === 'keydown' && (event as KeyboardEvent).key !== 'Tab') return;
+    if (event.type === 'click') {
+      const target = event.target;
+      if (!(target instanceof Element) || !target.closest('.skip-link')) return;
+    }
+    revealPage();
+  };
+  document.addEventListener('keydown', bypass, { capture: true, signal: ac.signal });
+  document.addEventListener('click', bypass, { signal: ac.signal });
+  intro = gsap.timeline({
     onComplete(){
       document.documentElement.style.overflow = '';
       pre.remove();
@@ -144,10 +165,11 @@ if (prefersReduced) {
   // The logo mark wipes in with a CSS animation that starts at first paint,
   // before this script has loaded. Pick up from wherever it has got to.
   let markLeft = 0;
-  pre.querySelectorAll('.pl-mark').forEach(el => {
+  pre.querySelectorAll<HTMLElement>('.pl-mark').forEach(el => {
+    if (getComputedStyle(el).display === 'none') return;
     (el.getAnimations ? el.getAnimations() : []).forEach(a => {
       const end = a.effect && a.effect.getComputedTiming().endTime;
-      if (typeof end === 'number') markLeft = Math.max(markLeft, (end - (a.currentTime || 0)) / 1000);
+      if (typeof end === 'number') markLeft = Math.max(markLeft, (end - Number(a.currentTime || 0)) / 1000);
     });
   });
   // y: 0 is explicit because the stylesheet parks the wordmark at translateY(110%),
@@ -164,7 +186,9 @@ if (prefersReduced) {
    9b. Hero terminal — typed "runexe" deploy sequence (loops)
    ============================================================ */
 (function initTerminal(){
-  const body = document.getElementById('ht-body');
+  const bodyNode = document.getElementById('ht-body');
+  if (!(bodyNode instanceof HTMLElement)) return;
+  const body: HTMLElement = bodyNode;
   if (!body) return;
   const script = [
     { t: 'runexe init "your-next-big-idea"', cmd: true },
@@ -224,8 +248,8 @@ if (!prefersReduced) {
    ============================================================ */
 if (!prefersReduced) {
   // word-level title reveals
-  document.querySelectorAll('.split-lines').forEach(el => {
-    gsap.from(el.querySelectorAll('.wi'), {
+  document.querySelectorAll<HTMLElement>('.split-lines').forEach(el => {
+    gsap.from(el.querySelectorAll<HTMLElement>('.wi'), {
       yPercent: 115, duration: 0.9, stagger: 0.03, ease: 'power4.out',
       scrollTrigger: { trigger: el, start: 'top 86%' }
     });
@@ -239,14 +263,14 @@ if (!prefersReduced) {
       y: 0, opacity: 1, duration: 0.7, ease: 'power3.out', stagger: 0.08
     })
   });
-  document.querySelectorAll('.section-tag').forEach(el => {
+  document.querySelectorAll<HTMLElement>('.section-tag').forEach(el => {
     gsap.from(el, {
       x: -26, opacity: 0, duration: .8,
       scrollTrigger: { trigger: el, start: 'top 90%' }
     });
   });
 } else {
-  document.querySelectorAll('.reveal').forEach(el => { el.style.opacity = 1; el.style.transform = 'none'; });
+  document.querySelectorAll<HTMLElement>('.reveal').forEach(el => { el.style.opacity = '1'; el.style.transform = 'none'; });
 }
 
 /* ============================================================
@@ -255,11 +279,11 @@ if (!prefersReduced) {
    section itself (that breaks pinning + sticky children).
    ============================================================ */
 if (!prefersReduced) {
-  document.querySelectorAll('[data-enter]').forEach(sec => {
+  document.querySelectorAll<HTMLElement>('[data-enter]').forEach(sec => {
     const dir = sec.dataset.enter;
     if (dir === 'fade') return;
     const card = sec.querySelector(':scope > .container') || sec;
-    const from = { opacity: 0 };
+    const from: gsap.TweenVars = { opacity: 0 };
     // Short travel so the section settles quickly instead of flying in from
     // off screen, and plays once so it never replays while scrolling back.
     if (LITE) {
@@ -288,24 +312,26 @@ if (!prefersReduced) {
    11. About — pinned scrub + self-drawing circuit
    ============================================================ */
 (function initAbout(){
-  const steps = gsap.utils.toArray('.about-step');
-  const tracesSvg = gsap.utils.toArray('#about-svg .trace');
+  const steps = gsap.utils.toArray<HTMLElement>('.about-step');
+  const tracesSvg = gsap.utils.toArray<SVGGeometryElement>('#about-svg .trace');
   // ghost copies behind live traces
   const ghostG = document.querySelector('#about-svg .ghost');
+  if (!ghostG) return;
   tracesSvg.forEach(p => {
     const g = p.cloneNode();
+    if (!(g instanceof Element)) return;
     g.setAttribute('class', 'trace-ghost');
     ghostG.appendChild(g);
   });
   tracesSvg.forEach(p => {
-    const L = p.getTotalLength();
+    const L = String(p.getTotalLength());
     p.style.strokeDasharray = L;
     p.style.strokeDashoffset = L;
   });
 
   if (prefersReduced) {
-    tracesSvg.forEach(p => p.style.strokeDashoffset = 0);
-    steps.forEach((s, i) => { s.style.position = 'relative'; s.style.opacity = 1; s.style.visibility = 'visible'; });
+    tracesSvg.forEach(p => p.style.strokeDashoffset = '0');
+    steps.forEach((s) => { s.style.position = 'relative'; s.style.opacity = '1'; s.style.visibility = 'visible'; });
     return;
   }
 
@@ -342,10 +368,14 @@ if (!prefersReduced) {
    12. Services — branch wires + 3D tilt cards
    ============================================================ */
 (function initServices(){
-  const grid = document.getElementById('services-grid');
-  const cards = gsap.utils.toArray('.service-card');
-  const wires = document.getElementById('services-wires');
-  const section = document.getElementById('services');
+  const gridNode = document.getElementById('services-grid');
+  const cards = gsap.utils.toArray<HTMLElement>('.service-card');
+  const wiresNode = document.getElementById('services-wires');
+  const sectionNode = document.getElementById('services');
+  if (!(gridNode instanceof HTMLElement) || !(wiresNode instanceof SVGElement) || !(sectionNode instanceof HTMLElement)) return;
+  const grid: HTMLElement = gridNode;
+  const wires: SVGElement = wiresNode;
+  const section: HTMLElement = sectionNode;
 
   // Branch wires from a spine above the grid to each card's port
   function buildWires() {
@@ -356,8 +386,8 @@ if (!prefersReduced) {
     const spineY = gRect.top - sRect.top - 46;
     const originX = gRect.left - sRect.left + gRect.width / 2;
     wires.setAttribute('viewBox', `0 0 ${sRect.width} ${sRect.height}`);
-    wires.setAttribute('width', sRect.width);
-    wires.setAttribute('height', sRect.height);
+    wires.setAttribute('width', String(sRect.width));
+    wires.setAttribute('height', String(sRect.height));
     cards.forEach(card => {
       const r = card.getBoundingClientRect();
       const cx = r.left - sRect.left + r.width / 2;
@@ -367,7 +397,7 @@ if (!prefersReduced) {
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       p.setAttribute('d', d);
       wires.appendChild(p);
-      const L = p.getTotalLength();
+      const L = String(p.getTotalLength());
       p.style.strokeDasharray = L;
       p.style.strokeDashoffset = L;
     });
@@ -392,14 +422,14 @@ if (!prefersReduced) {
   // 3D tilt + glow position
   if (!LITE) {
     cards.forEach(card => {
-      let rx = 0, ry = 0, tx = 0, ty = 0, raf = null;
+      let rx = 0, ry = 0, tx = 0, ty = 0, raf: number | null = null;
       const damp = () => {
         rx += (tx - rx) * 0.12; ry += (ty - ry) * 0.12;
         card.style.transform = `rotateX(${rx}deg) rotateY(${ry}deg)`;
         if (Math.abs(tx - rx) > 0.01 || Math.abs(ty - ry) > 0.01) raf = requestAnimationFrame(damp);
         else raf = null;
       };
-      card.addEventListener('mousemove', (e) => {
+      card.addEventListener('mousemove', (e: MouseEvent) => {
         const r = card.getBoundingClientRect();
         const px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
         card.style.setProperty('--mx', (px * 100) + '%');
@@ -419,8 +449,10 @@ if (!prefersReduced) {
    13. Process — fill line + node activation
    ============================================================ */
 (function initProcess(){
-  const fill = document.getElementById('process-fill');
-  const steps = gsap.utils.toArray('.process-step');
+  const fillNode = document.getElementById('process-fill');
+  const steps = gsap.utils.toArray<HTMLElement>('.process-step');
+  if (!(fillNode instanceof HTMLElement)) return;
+  const fill: HTMLElement = fillNode;
   if (prefersReduced) {
     fill.style.transform = 'scaleY(1)';
     steps.forEach(s => s.classList.add('active'));
@@ -451,8 +483,8 @@ if (!prefersReduced) {
 (function initProcessVisual(){
   const sticky = document.querySelector('.pv-sticky');
   if (!sticky) return;
-  const snippets = gsap.utils.toArray('.pv-snippet');
-  const layers = gsap.utils.toArray('.pv-layer');
+  const snippets = gsap.utils.toArray<HTMLElement>('.pv-snippet');
+  const layers = gsap.utils.toArray<HTMLElement>('.pv-layer');
   const pulse = document.querySelector('.pv-pulse');
   const statusText = document.getElementById('pv-status-text');
   const labels = [
@@ -463,7 +495,7 @@ if (!prefersReduced) {
     'runexe run --watch'
   ];
 
-  function setStage(i) {
+  function setStage(i: number) {
     snippets.forEach((el, n) => el.classList.toggle('on', n === i));
     layers.forEach((el, n) => el.classList.toggle('on', n === i));
     if (statusText) statusText.textContent = labels[i];
@@ -513,7 +545,7 @@ if (!prefersReduced) {
    14. Work — clip reveal + hover parallax tilt
    ============================================================ */
 (function initWork(){
-  const cards = gsap.utils.toArray('.work-card');
+  const cards = gsap.utils.toArray<HTMLElement>('.work-card');
   if (!prefersReduced) {
     cards.forEach((card, i) => {
       gsap.fromTo(card,
@@ -527,7 +559,7 @@ if (!prefersReduced) {
   if (!LITE) {
     cards.forEach(card => {
       const art = card.querySelector('.wc-art');
-      card.addEventListener('mousemove', (e) => {
+      card.addEventListener('mousemove', (e: MouseEvent) => {
         const r = card.getBoundingClientRect();
         const px = (e.clientX - r.left) / r.width - 0.5;
         const py = (e.clientY - r.top) / r.height - 0.5;
@@ -545,7 +577,7 @@ if (!prefersReduced) {
 /* ============================================================
    16b. Marquees — duplicate track content for seamless loop
    ============================================================ */
-document.querySelectorAll('[data-marquee]').forEach(track => {
+document.querySelectorAll<HTMLElement>('[data-marquee]').forEach(track => {
   track.innerHTML += track.innerHTML;
 });
 
@@ -553,7 +585,7 @@ document.querySelectorAll('[data-marquee]').forEach(track => {
    16c. Kinetic text divider — scrubs sideways with scroll
    ============================================================ */
 if (!prefersReduced) {
-  gsap.utils.toArray('.kinetic .k-line').forEach(line => {
+  gsap.utils.toArray<HTMLElement>('.kinetic .k-line').forEach(line => {
     gsap.fromTo(line, { xPercent: 2 }, {
       xPercent: -26, ease: 'none',
       scrollTrigger: {
@@ -566,13 +598,14 @@ if (!prefersReduced) {
 /* ============================================================
    16d. FAQ accordion
    ============================================================ */
-document.querySelectorAll('.faq-item').forEach(item => {
-  const q = item.querySelector('.faq-q');
+document.querySelectorAll<HTMLElement>('.faq-item').forEach(item => {
+  const q = item.querySelector<HTMLElement>('.faq-q');
+  if (!q) return;
   q.addEventListener('click', () => {
     const wasOpen = item.classList.contains('open');
-    document.querySelectorAll('.faq-item.open').forEach(o => {
+    document.querySelectorAll<HTMLElement>('.faq-item.open').forEach(o => {
       o.classList.remove('open');
-      o.querySelector('.faq-q').setAttribute('aria-expanded', 'false');
+      o.querySelector<HTMLElement>('.faq-q')?.setAttribute('aria-expanded', 'false');
     });
     if (!wasOpen) {
       item.classList.add('open');
@@ -587,9 +620,9 @@ document.querySelectorAll('.faq-item').forEach(item => {
    17. Magnetic buttons
    ============================================================ */
 if (!LITE) {
-  document.querySelectorAll('[data-magnetic]').forEach(el => {
+  document.querySelectorAll<HTMLElement>('[data-magnetic]').forEach(el => {
     const strength = 0.35;
-    el.addEventListener('mousemove', (e) => {
+    el.addEventListener('mousemove', (e: MouseEvent) => {
       const r = el.getBoundingClientRect();
       const x = e.clientX - r.left - r.width / 2;
       const y = e.clientY - r.top - r.height / 2;
@@ -607,15 +640,15 @@ if (!LITE) {
 // Trigger positions are measured from layout, so re-measure whenever layout
 // can still shift: window load, web fonts swapping in, late images.
 const refresh = () => { if (!disposed) ScrollTrigger.refresh(); };
-let refreshTimer = 0;
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 const queueRefresh = () => {
-  clearTimeout(refreshTimer); timers.delete(refreshTimer);
+  if (refreshTimer) { clearTimeout(refreshTimer); timers.delete(refreshTimer); }
   refreshTimer = later(refresh, 120);
 };
 if (document.readyState === 'complete') queueRefresh();
 else addEventListener('load', queueRefresh, sig);
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(queueRefresh);
-document.querySelectorAll('#runexe-home-root img').forEach(img => {
+document.querySelectorAll<HTMLImageElement>('#runexe-home-root img').forEach(img => {
   if (img.complete) return;
   img.addEventListener('load', queueRefresh, { once: true });
   img.addEventListener('error', queueRefresh, { once: true });
@@ -625,10 +658,9 @@ document.querySelectorAll('#runexe-home-root img').forEach(img => {
   return () => {
     disposed = true;
     ac.abort();
-    tickers.forEach(fn => gsap.ticker.remove(fn));
     timers.forEach(id => clearTimeout(id));
     timers.clear();
-    disposers.forEach(fn => { try { fn(); } catch (e) {} });
+    disposers.forEach(fn => { try { fn(); } catch { /* a disposer must not block the rest */ } });
     ScrollTrigger.killAll();
     gsap.globalTimeline.getChildren().forEach(t => t.kill());
     document.documentElement.style.overflow = '';

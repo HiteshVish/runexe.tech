@@ -3,8 +3,20 @@ import fs from "fs";
 import { createRequire } from "module";
 import path from "path";
 import type { Database, SqlJsStatic } from "sql.js";
-import { ensureAdminUsersSeeded } from "@/lib/blog/admin-users";
-import { pullRemoteBlogDb, pushRemoteBlogDb } from "@/lib/blog/remote-db";
+import { applyEnvAdminIfNoneEnabled, lockInsecureAdminAccounts } from "@/lib/blog/admin-users";
+import { pullBlogSnapshot, pushBlogSnapshot, blogD1Configured } from "@/lib/blog/d1-snapshot";
+import { pullRemoteBlogOutcome } from "@/lib/blog/remote-db";
+import {
+  bumpRevision,
+  ensureRevisionTable,
+  readOriginRevision,
+  readRevision,
+  readSnapshotRevision,
+  setOriginRevision,
+} from "@/lib/blog/revision";
+import { MAX_SNAPSHOT_BYTES } from "@/lib/blog/snapshot";
+import { StorageError } from "@/lib/blog/storage-error";
+import { decideDatabaseLoad, serverlessWriteStore, type RemoteState } from "@/lib/blog/sync-decision";
 import { SEED_POSTS } from "@/lib/blog/seed-data";
 import type {
   BlogCategory,
@@ -32,8 +44,13 @@ function defaultBlogDataDir(): string {
 }
 
 /** Holds blog.db and generated cover images. Override with BLOG_DATA_DIR to keep it outside the app folder. */
-export const BLOG_DATA_DIR = defaultBlogDataDir();
-export const BLOG_DB_PATH = path.join(BLOG_DATA_DIR, "blog.db");
+export function blogDataDir(): string {
+  return defaultBlogDataDir();
+}
+
+export function blogDbPath(): string {
+  return path.join(blogDataDir(), "blog.db");
+}
 /** Read-only copy shipped with the deployment (used to bootstrap /tmp on serverless). */
 export const BUNDLED_BLOG_DB_PATH = path.join(process.cwd(), "data", "blog.db");
 
@@ -94,6 +111,12 @@ CREATE TABLE IF NOT EXISTS admin_users (
   last_login_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_admin_users_email ON admin_users(email);
+
+CREATE TABLE IF NOT EXISTS login_attempts (
+  ip_hash TEXT PRIMARY KEY NOT NULL,
+  window_start INTEGER NOT NULL,
+  count INTEGER NOT NULL
+);
 `;
 
 const ADDITIVE_COLUMNS: Array<{ name: string; ddl: string }> = [
@@ -168,7 +191,14 @@ let dbPromise: Promise<Database> | null = null;
 let dbMtime = 0;
 /** When the in-memory DB was opened (serverless TTL refresh). */
 let dbOpenedAt = 0;
+let dbOpenedPath = "";
+let allowRemotePush = false;
+let loadedSnapshotRevision = 0;
 const SERVERLESS_DB_TTL_MS = 2_000;
+
+function isServerless(): boolean {
+  return Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+}
 
 function getSql(): Promise<SqlJsStatic> {
   if (!sqlPromise) {
@@ -181,48 +211,160 @@ function getSql(): Promise<SqlJsStatic> {
   return sqlPromise;
 }
 
+async function revisionFromBytes(bytes: Buffer, source: "content" | "snapshot" = "content"): Promise<number> {
+  const SQL = await getSql();
+  const db = new SQL.Database(bytes);
+  try {
+    return source === "snapshot" ? readSnapshotRevision(db) : readRevision(db);
+  } finally {
+    db.close();
+  }
+}
+
+async function loadRemote(): Promise<{ state: RemoteState; bytes?: Buffer; revision: number }> {
+  if (!isServerless()) return { state: "skipped", revision: 0 };
+  if (blogD1Configured()) {
+    const snapshot = await pullBlogSnapshot();
+    if (snapshot.status === "ok") {
+      try {
+        await revisionFromBytes(snapshot.bytes, "snapshot");
+      } catch (err) {
+        console.error("[blog-db] Snapshot bytes are not a database", err instanceof Error ? err.name : "error");
+        loadedSnapshotRevision = 0;
+        return { state: "unavailable", revision: 0 };
+      }
+      if (snapshot.revision <= 0) {
+        loadedSnapshotRevision = 0;
+        return { state: "empty", revision: 0 };
+      }
+      loadedSnapshotRevision = snapshot.revision;
+      return { state: "ok", bytes: snapshot.bytes, revision: snapshot.revision };
+    }
+    loadedSnapshotRevision = 0;
+    return { state: snapshot.status, revision: 0 };
+  }
+  const outcome = await pullRemoteBlogOutcome();
+  if (outcome.status !== "ok") {
+    loadedSnapshotRevision = 0;
+    return { state: outcome.status === "skipped" ? "skipped" : outcome.status, revision: 0 };
+  }
+  try {
+    const revision = await revisionFromBytes(outcome.bytes);
+    if (revision <= 0) {
+      loadedSnapshotRevision = 0;
+      return { state: "empty", revision: 0 };
+    }
+    loadedSnapshotRevision = revision;
+    return { state: "ok", bytes: outcome.bytes, revision };
+  } catch (err) {
+    console.error("[blog-db] Remote database could not be read", err instanceof Error ? err.name : "error");
+    loadedSnapshotRevision = 0;
+    return { state: "unavailable", revision: 0 };
+  }
+}
+
 /**
- * On serverless, prefer the shared remote DB (Cloudflare KV), then fall back to the
- * bundled copy in the deployment. Local /tmp alone is not shared across Vercel instances.
+ * On serverless, prefer the shared remote DB. A failed read must not replace it
+ * with the database bundled in the deployment.
  */
 async function ensureRuntimeDbFile(): Promise<void> {
-  fs.mkdirSync(BLOG_DATA_DIR, { recursive: true });
-
-  const remote = await pullRemoteBlogDb();
-  if (remote) {
-    fs.writeFileSync(BLOG_DB_PATH, remote);
+  const dbPath = blogDbPath();
+  fs.mkdirSync(blogDataDir(), { recursive: true });
+  const remote = await loadRemote();
+  const hasLocal = fs.existsSync(dbPath);
+  let localRevision = 0;
+  if (hasLocal) {
+    try {
+      localRevision = await revisionFromBytes(fs.readFileSync(dbPath), blogD1Configured() ? "snapshot" : "content");
+    } catch {
+      localRevision = 0;
+    }
+  }
+  const decision = decideDatabaseLoad({
+    serverless: isServerless(),
+    remote: remote.state,
+    hasLocal,
+    localRevision,
+    remoteRevision: remote.revision,
+    hasBundled: fs.existsSync(BUNDLED_BLOG_DB_PATH),
+  });
+  allowRemotePush = decision.allowPush;
+  if (decision.source === "remote" && remote.bytes) {
+    fs.writeFileSync(dbPath, remote.bytes);
     return;
   }
-
-  if (fs.existsSync(BLOG_DB_PATH)) return;
-  if (fs.existsSync(BUNDLED_BLOG_DB_PATH)) {
-    fs.copyFileSync(BUNDLED_BLOG_DB_PATH, BLOG_DB_PATH);
+  if (decision.source === "bundled" && !hasLocal && !isServerless()) {
+    fs.copyFileSync(BUNDLED_BLOG_DB_PATH, dbPath);
   }
 }
 
 function fileMtime(): number {
   try {
-    return fs.statSync(BLOG_DB_PATH).mtimeMs;
+    return fs.statSync(blogDbPath()).mtimeMs;
   } catch {
     return 0;
   }
 }
 
 export function persistDb(db: Database): void {
-  fs.mkdirSync(BLOG_DATA_DIR, { recursive: true });
+  const dbPath = blogDbPath();
+  fs.mkdirSync(blogDataDir(), { recursive: true });
   const bytes = Buffer.from(db.export());
-  const tmp = `${BLOG_DB_PATH}.${process.pid}.tmp`;
+  const tmp = `${dbPath}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, bytes);
-  fs.renameSync(tmp, BLOG_DB_PATH);
+  fs.renameSync(tmp, dbPath);
   dbMtime = fileMtime();
+  dbOpenedPath = dbPath;
+  dbOpenedAt = Date.now();
+  dbPromise = Promise.resolve(db);
 }
 
-export async function persistDbAndSync(db: Database): Promise<void> {
+async function uploadDatabase(bytes: Buffer): Promise<void> {
+  if (bytes.length > MAX_SNAPSHOT_BYTES) {
+    console.error("[blog-db] Database is too large to sync.");
+    throw new StorageError();
+  }
+  if (serverlessWriteStore(blogD1Configured()) === "refused" || loadedSnapshotRevision <= 0) {
+    console.error(
+      "[blog-db] Blog storage is not initialized. Production writes need an existing D1 snapshot. The bundled database was not uploaded.",
+    );
+    throw new StorageError("Blog storage is not initialized.");
+  }
+  const written = await pushBlogSnapshot(bytes, loadedSnapshotRevision);
+  if (written !== "ok") {
+    console.error("[blog-db] Snapshot was not stored", written);
+    throw new StorageError();
+  }
+  loadedSnapshotRevision = loadedSnapshotRevision <= 0 ? 1 : loadedSnapshotRevision + 1;
+}
+
+function restorePreviousDatabase(bytes: Buffer | null): void {
+  if (!bytes) return;
+  fs.writeFileSync(blogDbPath(), bytes, { mode: 0o600 });
+}
+
+export async function persistDbAndSync(db: Database, opts?: { requireRemote?: boolean }): Promise<void> {
+  const requireRemote = opts?.requireRemote ?? false;
+  const previous = fs.existsSync(blogDbPath()) ? fs.readFileSync(blogDbPath()) : null;
+  const expected = readOriginRevision(db) ?? readRevision(db);
+  if (readOriginRevision(db) === null) setOriginRevision(db, expected);
+  bumpRevision(db);
+  setOriginRevision(db, readRevision(db));
   persistDb(db);
-  const bytes = fs.readFileSync(BLOG_DB_PATH);
-  const ok = await pushRemoteBlogDb(bytes);
-  if (!ok && (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME)) {
-    console.warn("[blog-db] Remote sync skipped/failed — drafts may 404 on other serverless instances.");
+  if (!isServerless()) return;
+  if (!allowRemotePush) {
+    restorePreviousDatabase(previous);
+    console.error("[blog-db] Blog storage is not initialized. The change was not uploaded.");
+    throw new StorageError("Blog storage is not initialized.");
+  }
+  try {
+    await uploadDatabase(fs.readFileSync(blogDbPath()));
+  } catch (err) {
+    console.error("[blog-db] Remote sync failed", err instanceof Error ? err.name : "error");
+    if (requireRemote) {
+      restorePreviousDatabase(previous);
+      throw err instanceof StorageError ? err : new StorageError();
+    }
   }
 }
 
@@ -296,8 +438,13 @@ export function seedPosts(db: Database, posts: BlogPost[] = SEED_POSTS): number 
 }
 
 /** Creates tables and upgrades older databases. Returns true when the file needs saving. */
+export function applyBlogSchema(db: Database): void {
+  ensureSchema(db);
+}
+
 function ensureSchema(db: Database): boolean {
   db.exec(SCHEMA);
+  ensureRevisionTable(db);
   const columns = db.exec("PRAGMA table_info(posts)")[0]?.values.map((row) => String(row[1])) ?? [];
   let changed = false;
   for (const col of ADDITIVE_COLUMNS) {
@@ -305,6 +452,11 @@ function ensureSchema(db: Database): boolean {
       db.run(col.ddl);
       changed = true;
     }
+  }
+  const adminColumns = db.exec("PRAGMA table_info(admin_users)")[0]?.values.map((row) => String(row[1])) ?? [];
+  if (!adminColumns.includes("disabled")) {
+    db.run("ALTER TABLE admin_users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0");
+    changed = true;
   }
   return changed;
 }
@@ -317,14 +469,30 @@ function countPosts(db: Database): number {
 async function openDb(): Promise<Database> {
   await ensureRuntimeDbFile();
   const SQL = await getSql();
-  const db = fs.existsSync(BLOG_DB_PATH) ? new SQL.Database(fs.readFileSync(BLOG_DB_PATH)) : new SQL.Database();
-  const migrated = ensureSchema(db);
-  const usersSeeded = ensureAdminUsersSeeded(db);
+  const dbPath = blogDbPath();
+  let db: Database;
+  try {
+    db = fs.existsSync(dbPath) ? new SQL.Database(fs.readFileSync(dbPath)) : new SQL.Database();
+  } catch (err) {
+    console.error("[blog-db] Database file is unreadable", err instanceof Error ? err.name : "error");
+    throw new StorageError("The blog database could not be read.");
+  }
+  let migrated = false;
+  try {
+    migrated = ensureSchema(db);
+  } catch (err) {
+    console.error("[blog-db] Database file is unreadable", err instanceof Error ? err.name : "error");
+    throw new StorageError("The blog database could not be read.");
+  }
+  const lockedAccounts = lockInsecureAdminAccounts(db);
+  const bootstrapped = applyEnvAdminIfNoneEnabled(db);
 
-  if (countPosts(db) === 0) {
+  if (!isServerless() && countPosts(db) === 0) {
     seedPosts(db);
     await persistDbAndSync(db);
-  } else if (migrated || usersSeeded) {
+  } else if (!isServerless() && (migrated || lockedAccounts > 0 || bootstrapped)) {
+    await persistDbAndSync(db);
+  } else if (isServerless() && allowRemotePush && (migrated || lockedAccounts > 0 || bootstrapped)) {
     await persistDbAndSync(db);
   }
 
@@ -332,11 +500,13 @@ async function openDb(): Promise<Database> {
 }
 
 export function getBlogDb(): Promise<Database> {
-  const serverless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+  const serverless = isServerless();
   const mtime = fileMtime();
+  const pathChanged = dbOpenedPath !== blogDbPath();
   const stale = serverless && Date.now() - dbOpenedAt > SERVERLESS_DB_TTL_MS;
-  if (!dbPromise || mtime !== dbMtime || stale) {
+  if (!dbPromise || pathChanged || mtime !== dbMtime || stale) {
     dbMtime = mtime;
+    dbOpenedPath = blogDbPath();
     dbPromise = openDb().then((db) => {
       dbOpenedAt = Date.now();
       return db;
@@ -348,6 +518,9 @@ export function getBlogDb(): Promise<Database> {
 export function resetBlogDbCache(): void {
   dbPromise = null;
   dbOpenedAt = 0;
+  dbOpenedPath = "";
+  allowRemotePush = false;
+  loadedSnapshotRevision = 0;
 }
 
 export function rowToPost(row: PostRow): BlogPost {
@@ -406,6 +579,21 @@ function selectPosts(db: Database, sql: string, params: string[] = []): BlogPost
 
 export function queryAllPosts(db: Database): BlogPost[] {
   return selectPosts(db, "SELECT * FROM posts ORDER BY date DESC, popularity DESC");
+}
+
+export async function publishedPostReferencesMedia(fileName: string): Promise<boolean> {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*\.(jpg|png|webp)$/.test(fileName)) return false;
+  const url = `/media/blog/${fileName}`;
+  const db = await getBlogDb();
+  const stmt = db.prepare(
+    `SELECT 1 FROM posts WHERE status = 'published'
+     AND (cover = ? OR instr(COALESCE(sections_json, ''), ?) > 0 OR instr(COALESCE(educational_visuals_json, ''), ?) > 0)
+     LIMIT 1`,
+  );
+  stmt.bind([url, url, url]);
+  const found = stmt.step();
+  stmt.free();
+  return found;
 }
 
 export function queryPostBySlug(db: Database, slug: string): BlogPost | undefined {
@@ -572,7 +760,7 @@ export async function withBlogMutation<T>(fn: (db: Database) => T): Promise<T> {
   const db = await getBlogDb();
   try {
     const result = fn(db);
-    await persistDbAndSync(db);
+    await persistDbAndSync(db, { requireRemote: true });
     return result;
   } catch (err) {
     resetBlogDbCache();

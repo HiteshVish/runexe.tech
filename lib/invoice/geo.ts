@@ -3,23 +3,23 @@
  * Gracefully returns null if the database is missing.
  */
 
-import { Reader } from 'mmdb-lib';
+import { Reader, type CountryResponse } from 'mmdb-lib';
 import path from 'path';
 import { readFileSync } from 'fs';
 
 const GEOIP_DB_PATH = path.join(process.cwd(), 'lib/invoice/data/dbip-country-lite.mmdb');
 
-let reader: Reader<any> | null = null;
+let reader: Reader<CountryResponse> | null = null;
 let readerInitialized = false;
 
-function getReader(): Reader<any> | null {
+function getReader(): Reader<CountryResponse> | null {
   if (readerInitialized) {
     return reader;
   }
 
   try {
     const buffer = readFileSync(GEOIP_DB_PATH);
-    reader = new Reader<any>(buffer);
+    reader = new Reader<CountryResponse>(buffer);
     readerInitialized = true;
   } catch {
     // Database file missing or unreadable - gracefully degrade

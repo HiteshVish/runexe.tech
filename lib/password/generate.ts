@@ -37,7 +37,7 @@ function filterAmbiguous(charset: string): string {
 
 export function buildCharset(opts: RandomPasswordOptions): { pool: string; pools: string[]; error?: string } {
   const pools: string[] = [];
-  let symbols = opts.customSymbols.trim() || DEFAULT_SYMBOLS;
+  const symbols = opts.customSymbols.trim() || DEFAULT_SYMBOLS;
   if (opts.symbols && symbols) pools.push(symbols);
   if (opts.upper) pools.push(CHARSET.upper);
   if (opts.lower) pools.push(CHARSET.lower);

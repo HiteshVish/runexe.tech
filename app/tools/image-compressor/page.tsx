@@ -1,5 +1,5 @@
 import ImageCompressorApp from "@/components/tools/ImageCompressor/ImageCompressorApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolApp, toolsCrumb } from "@/components/seo/JsonLd";
 import ToolGuide from "@/components/seo/ToolGuide";
 import {
   IMAGE_COMPRESSOR_DESCRIPTION,
@@ -30,7 +30,7 @@ export default function ImageCompressorPage() {
   return (
     <>
       <JsonLd
-        data={graph(appLd, faqPage(`${SITE_URL}/tools/image-compressor`, imageCompressorFaq))}
+        data={graph(toolsCrumb("Image Compressor", "/tools/image-compressor"), appLd, faqPage(`${SITE_URL}/tools/image-compressor`, imageCompressorFaq))}
       />
       <ImageCompressorApp />
       <ToolGuide

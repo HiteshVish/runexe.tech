@@ -1,20 +1,10 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { useEffect } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 import type { StudioMode } from "@/lib/pdf-studio/constants";
 import { usePdfStore } from "@/lib/pdf-studio/store";
 import "@/styles/pdf-studio.css";
 import UploadLanding from "./UploadLanding";
-
-const Workspace = dynamic(() => import("./Workspace/Workspace"), {
-  ssr: false,
-  loading: () => (
-    <div className="ps-page">
-      <p>Loading editor…</p>
-    </div>
-  ),
-});
 
 export type PdfStudioAppProps = {
   headerTitle?: string;
@@ -42,11 +32,29 @@ export default function PdfStudioApp({
     if (initialMode === "rotate" || initialMode === "organize" || initialMode === "remove-pages") setTool("select");
   }, [initialMode, session, setTool]);
 
-  const hasDoc = session && session.pageOrder.length > 0 && !session.error;
+  const hasDoc = Boolean(session && session.pageOrder.length > 0 && !session.error);
+  const [Workspace, setWorkspace] = useState<ComponentType | null>(null);
 
-  return hasDoc ? (
-    <Workspace />
-  ) : (
-    <UploadLanding title={headerTitle} lead={headerLead} mode={initialMode} />
-  );
+  useEffect(() => {
+    if (!hasDoc) return;
+    let live = true;
+    import("./Workspace/Workspace").then((mod) => {
+      if (live) setWorkspace(() => mod.default);
+    });
+    return () => {
+      live = false;
+    };
+  }, [hasDoc]);
+
+  if (hasDoc) {
+    return Workspace ? (
+      <Workspace />
+    ) : (
+      <div className="ps-page">
+        <p>Loading editor…</p>
+      </div>
+    );
+  }
+
+  return <UploadLanding title={headerTitle} lead={headerLead} mode={initialMode} />;
 }

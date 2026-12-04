@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import BlogArticleSections from "@/components/blog/BlogArticleSections";
 import JsonLd, { breadcrumbList, graph } from "@/components/seo/JsonLd";
 import { getPost, getPosts } from "@/lib/blog/posts";
+import { publicAssetUrl, schemaAuthor } from "@/lib/seo/asset-url";
 import { ORG_ID, SITE_URL, WEBSITE_ID, pageMetadata } from "@/lib/seo/site";
 import "@/styles/blog.css";
 
@@ -16,7 +17,7 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const post = await getPost((await params).slug);
-  if (!post) return {};
+  if (!post) return { robots: { index: false, follow: false } };
   const title = post.seoTitle?.trim() || `${post.title} | RunExe Blog`;
   const description = post.metaDescription?.trim() || post.excerpt;
   const base = pageMetadata({ title, description, path: `/blog/${post.slug}` });
@@ -42,16 +43,18 @@ export default async function BlogPostPage({ params }: Props) {
     {
       "@type": "BlogPosting",
       "@id": `${url}#article`,
-      mainEntityOfPage: url,
+      mainEntityOfPage: { "@type": "WebPage", "@id": url },
       url,
       headline: post.title,
       description: post.excerpt,
-      image: post.cover.startsWith("data:") || post.cover.startsWith("http") ? post.cover : `${SITE_URL}${post.cover}`,
+      ...(publicAssetUrl(post.cover) ? { image: publicAssetUrl(post.cover) } : {}),
       datePublished: post.date,
-      dateModified: post.date,
+      dateModified: /^\d{4}-\d{2}-\d{2}/.test(post.lastFactCheckedAt ?? "")
+        ? (post.lastFactCheckedAt as string).slice(0, 10)
+        : post.date,
       articleSection: post.category,
       timeRequired: `PT${post.readMinutes}M`,
-      author: { "@type": "Organization", name: post.author, url: SITE_URL },
+      author: schemaAuthor(post.author),
       publisher: { "@id": ORG_ID },
       isPartOf: [{ "@id": `${SITE_URL}/blog#blog` }, { "@id": WEBSITE_ID }],
     },

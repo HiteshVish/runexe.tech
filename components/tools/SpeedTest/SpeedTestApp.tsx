@@ -49,12 +49,27 @@ export default function SpeedTestApp() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<ConnectionInfo | null>(null);
   const [mode, setMode] = useState<Mode>("multi");
+  const [spoken, setSpoken] = useState("Ready to measure.");
   const [dlFloor, setDlFloor] = useState<number | null>(null);
   const [ulFloor, setUlFloor] = useState<number | null>(null);
   const engineRef = useRef<SpeedTestEngine | null>(null);
   const runningRef = useRef(false);
   const toggleRef = useRef<() => void>(() => {});
   const startRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    if (error) return;
+    if (running && phase === "ping") setSpoken("Measuring latency.");
+    else if (running && phase === "download") setSpoken("Measuring download speed.");
+    else if (running && phase === "upload") setSpoken("Measuring upload speed.");
+    else if (!running && phase === "complete" && result) {
+      setSpoken(
+        `Test complete. Download ${result.downloadMbps.toFixed(1)} megabits per second. Upload ${result.uploadMbps.toFixed(1)} megabits per second. Latency ${Math.round(result.pingMs)} milliseconds.`,
+      );
+    } else if (!running && phase === "idle") {
+      setSpoken("Ready to measure.");
+    }
+  }, [phase, running, result, error]);
 
   useEffect(() => {
     let cancelled = false;
@@ -269,6 +284,9 @@ export default function SpeedTestApp() {
           </div>
         </footer>
 
+        <p className="sr-only" role="status">
+          {error || spoken}
+        </p>
         {error && (
           <p className="st-error" role="alert">
             {error}

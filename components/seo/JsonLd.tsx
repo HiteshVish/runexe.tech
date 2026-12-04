@@ -32,17 +32,17 @@ export const organization: Json = {
   description:
     "Software engineering studio building custom platforms, AI automation, mobile apps, cloud platforms and digital products.",
   email: EMAIL,
-  telephone: PHONE_E164_LIST,
+  telephone: PHONE_E164_LIST[0],
   areaServed: "Worldwide",
   sameAs: SOCIAL_PROFILES,
-  contactPoint: {
+  contactPoint: PHONE_E164_LIST.map((telephone) => ({
     "@type": "ContactPoint",
     contactType: "sales",
     email: EMAIL,
-    telephone: PHONE_E164_LIST,
+    telephone,
     availableLanguage: ["English"],
     areaServed: "Worldwide",
-  },
+  })),
   knowsAbout: [
     "Custom software development",
     "AI automation",
@@ -128,6 +128,15 @@ export function webAppAtPath(opts: {
     provider: { "@id": ORG_ID },
     publisher: { "@id": ORG_ID },
   };
+}
+
+/** Home → Tools → this tool. Use on a tool page whose canonical path is `path`. */
+export function toolsCrumb(name: string, path: string): Json {
+  return breadcrumbList([
+    { name: "Home", path: "/" },
+    { name: "Tools", path: "/tools" },
+    { name, path },
+  ]);
 }
 
 export function breadcrumbList(items: { name: string; path: string }[]): Json {

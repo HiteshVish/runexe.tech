@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PHONES, TOOLS, TOOL_KEYS } from "@/lib/seo/site";
 
 const COMPANY = [
@@ -30,15 +31,15 @@ export default function SiteFooter() {
 
       <div className="sf-inner">
         <div className="sf-brand">
-          <a href="/#hero" className="nav-logo" aria-label="RunExe Technology home">
-            <img className="logo-light" src="/assets/logo-trimmed.png" alt="RunExe Technology" width={160} height={46} />
-            <img className="logo-dark" src="/assets/logo-trimmed-dark.png" alt="" aria-hidden="true" width={160} height={46} />
-          </a>
+          <Link href="/#hero" className="nav-logo" aria-label="RunExe Technology home">
+            <img className="logo-light" src="/assets/logo-trimmed.webp" alt="RunExe Technology" width={178} height={42} />
+            <img className="logo-dark" src="/assets/logo-trimmed-dark.webp" alt="" aria-hidden="true" width={178} height={42} />
+          </Link>
           <p>
             A software engineering studio building custom platforms, AI automation, mobile apps and cloud
             products.
           </p>
-          <a href="/#contact" className="sf-cta">
+          <Link href="/#contact" className="sf-cta">
             Start a project
             <svg
               viewBox="0 0 24 24"
@@ -51,7 +52,7 @@ export default function SiteFooter() {
             >
               <path d="M7 17 17 7M8 7h9v9" />
             </svg>
-          </a>
+          </Link>
         </div>
 
         <nav className="sf-col" aria-label="Company">
@@ -108,6 +109,11 @@ export default function SiteFooter() {
 
       <div className="sf-bottom">
         <span>© {new Date().getFullYear()} RunExe Technology. Engineered to execute.</span>
+        <nav className="sf-legal" aria-label="Legal">
+          <Link href="/privacy">Privacy Policy</Link>
+          <Link href="/terms">Terms of Service</Link>
+          <Link href="/privacy#cookies">Cookie preferences</Link>
+        </nav>
         <span>Remote-first · Worldwide</span>
       </div>
     </footer>

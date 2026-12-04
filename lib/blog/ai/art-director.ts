@@ -31,9 +31,9 @@ const ART_SCHEMA = {
   ],
 };
 
-/** Hard anti-text + brand look — Flux Schnell often invents letters unless this is loud and early. */
+/** Hard anti-text rule, then a cinematic 3D look. Flux Schnell invents letters unless the ban comes first. */
 export const BRAND_COVER_STYLE =
-  "Editorial 3D product-illustration style, soft studio lighting, off-white background, crimson #8B1A1A and slate grey only, clean geometry, generous negative space, shallow depth of field, sophisticated business technology metaphor. CRITICAL RULES: no text, no letters, no words, no numbers, no typography, no logos, no watermarks, no UI labels, no documents with writing, blank surfaces only.";
+  "Photorealistic 3D render, ultra detailed, 4k, cinematic lighting, volumetric light, rich materials, sharp focus, depth, film still quality, dramatic color, wide 16:9 composition. CRITICAL RULES: no text, no letters, no words, no numbers, no typography, no logos, no watermarks, no UI labels, no documents with writing, blank surfaces only.";
 
 const NO_TEXT_PREFIX =
   "Text-free cover image. Absolutely no letters, words, numbers, logos or watermarks anywhere.";
@@ -44,46 +44,38 @@ export function metaphorFromTopic(title: string, excerpt = ""): string {
 
   if (/(workload|job|role|automation).*(shift|change|reduc)/.test(blob) || /workload shift/.test(blob)) {
     return (
-      "Wide editorial scene: left side shows a chaotic pile of identical grey task blocks overflowing a desk tray; " +
-      "right side shows the same blocks lined into a calm flowing rail with one crimson approval gate and a clear open path ahead; " +
-      "a simple human silhouette leans from repetitive sorting toward strategic oversight; transformation of work, not disappearance of work"
+      "Cinematic 3D scene, golden-hour light: a chaotic stack of task blocks on the left transforming into a precise illuminated rail on the right, glass and metal materials, shallow depth of field, ultra detailed"
     );
   }
   if (/workflow/.test(blob) && /agent/.test(blob)) {
     return (
-      "Split composition: left a straight crimson conveyor rail of connected nodes (workflow); " +
-      "right a decision hub with branching routes and a checkpoint ring (agent); " +
-      "same materials, clear architectural contrast, no screens with writing"
+      "Cinematic 3D city of machines: a glass rail of connected nodes on the left and a glowing decision hub on the right, sunset light, ultra detailed metal and glass, no screens with writing"
     );
   }
   if (/rag|retrieval|knowledge|document/.test(blob)) {
     return (
-      "Trusted archive metaphor: floating translucent panels organized into a clean library shelf feeding a central slate query prism; " +
-      "selective crimson highlight on the verified panel; blank faces, no readable writing"
+      "Cinematic 3D archive: translucent glass panels in a vast library feeding one crystal prism, warm light shafts, ultra detailed, blank faces, no readable writing"
     );
   }
   if (/security|threat|breach|auth/.test(blob)) {
     return (
-      "Layered shield geometry protecting a small slate core system; outer rings broken in places, inner ring intact with crimson signal; " +
-      "calm defensive architecture, not hacker clichés"
+      "Cinematic 3D fortress of layered glass shields around a luminous core, storm light outside, calm interior, ultra detailed, no hacker clichés"
     );
   }
   if (/cloud|platform|infra|devops/.test(blob)) {
     return (
-      "Stacked translucent platform layers with clean pipes connecting services; " +
-      "one crimson health node glowing softly; isometric infrastructure, airy negative space"
+      "Cinematic 3D cloud of stacked glass platforms and light pipes above a city at dusk, one bright health node, ultra detailed"
     );
   }
   if (/mobile|app/.test(blob)) {
     return (
-      "Sleek blank device frame casting a soft shadow beside modular feature blocks assembling into a product; " +
-      "crimson accent on the active module; no on-screen text"
+      "Cinematic 3D product scene: a sleek blank device beside luminous modules assembling in mid air, studio-quality light, ultra detailed, no on-screen text"
     );
   }
 
   return (
-    `Concrete business metaphor for “${title.slice(0, 80)}”: one clear physical object transforming into a cleaner system, ` +
-    "crimson accent on the decisive element, slate supporting forms, wide composition, blank surfaces"
+    `Cinematic photorealistic 3D scene for “${title.slice(0, 80)}”: one clear subject in a rich environment, ` +
+    "dramatic light, ultra detailed materials, 4k, wide composition, blank surfaces"
   );
 }
 
@@ -100,7 +92,7 @@ export function composeFluxCoverPrompt(input: {
     `Article idea: ${input.title}.`,
     input.excerpt ? `Context: ${input.excerpt.slice(0, 180)}.` : "",
     BRAND_COVER_STYLE,
-    "Avoid: robots, glowing brains, neon cyberpunk, stock handshakes, cluttered dashboards, illegible UI, random letters, monograms, brands",
+    "Avoid: flat grey clay models, dull product photos, stock handshakes, cluttered dashboards, illegible UI, random letters, monograms, brands, watermarks",
     ...(input.negatives || []).map((n) => `Avoid: ${n}`),
   ]
     .filter(Boolean)
@@ -121,7 +113,7 @@ export async function designCover(input: {
   const fallbackMetaphor = metaphorFromTopic(input.title, input.excerpt);
   const user = [
     "Design ONE cover visual that makes the article idea obvious in two seconds.",
-    "generatedImagePrompt must describe a concrete physical/editorial scene (objects, spatial relationship, transformation).",
+    "generatedImagePrompt must describe a cinematic photorealistic 3D scene with materials, light, and depth.",
     "Never ask for text, letters, logos, captions, or labelled UI in the image.",
     `Title: ${input.title}`,
     `Excerpt: ${input.excerpt}`,

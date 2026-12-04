@@ -1,4 +1,3 @@
-// @ts-nocheck — shared atmosphere: cursor, circuit background, smooth scroll, theme, nav
 import Lenis from "lenis";
 
 let lenis: InstanceType<typeof Lenis> | null = null;
@@ -27,13 +26,32 @@ export function initSiteChrome(): () => void {
   if (!prefersReduced) {
     lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 1, smoothWheel: true });
     let rafId = 0;
+    let running = false;
     const loop = (t: number) => {
-      lenis.raf(t);
+      if (!running) return;
+      lenis?.raf(t);
       rafId = requestAnimationFrame(loop);
     };
-    rafId = requestAnimationFrame(loop);
-    ac.signal.addEventListener("abort", () => {
+    const startLenis = () => {
+      if (running || document.hidden) return;
+      running = true;
+      rafId = requestAnimationFrame(loop);
+    };
+    const stopLenis = () => {
+      running = false;
       cancelAnimationFrame(rafId);
+    };
+    document.addEventListener(
+      "visibilitychange",
+      () => {
+        if (document.hidden) stopLenis();
+        else startLenis();
+      },
+      sig,
+    );
+    startLenis();
+    ac.signal.addEventListener("abort", () => {
+      stopLenis();
       lenis?.destroy();
       lenis = null;
     });
@@ -50,8 +68,12 @@ export function initSiteChrome(): () => void {
       const target = document.querySelector(hash);
       if (!target) return;
       e.preventDefault();
-      if (lenis) lenis.scrollTo(target, { offset: -70, duration: 1.4, force: true });
-      else target.scrollIntoView({ behavior: "smooth" });
+      const reduced = document.documentElement.classList.contains("reduced");
+      if (lenis && !reduced) lenis.scrollTo(target, { offset: -70, duration: 1.4, force: true });
+      else target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+      if (a.classList.contains("skip-link") && target instanceof HTMLElement) {
+        target.focus({ preventScroll: true });
+      }
     },
     sig
   );
@@ -73,7 +95,7 @@ export function initSiteChrome(): () => void {
         const sys = themeMQ.matches ? "dark" : "light";
         if (theme === sys) localStorage.removeItem(THEME_KEY);
         else localStorage.setItem(THEME_KEY, theme);
-      } catch (e) {}
+      } catch { /* storage can be blocked; the theme still applies for this visit */ }
     }
     document.documentElement.dispatchEvent(new CustomEvent("themechange", { detail: theme }));
   }
@@ -83,10 +105,10 @@ export function initSiteChrome(): () => void {
     const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
     applyTheme(next, true);
   });
-  const onSysTheme = (e) => {
+  const onSysTheme = (e: MediaQueryListEvent) => {
     try {
       if (!localStorage.getItem(THEME_KEY)) applyTheme(e.matches ? "dark" : "light", false);
-    } catch (err) {}
+    } catch { /* storage can be blocked */ }
   };
   if (themeMQ.addEventListener) themeMQ.addEventListener("change", onSysTheme, sig);
 
@@ -94,8 +116,10 @@ export function initSiteChrome(): () => void {
   const cursorCanvas = document.getElementById("cursor-canvas");
   const cursorDot = document.getElementById("cursor-dot");
   const finePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-  if (!LITE && finePointer && cursorCanvas && cursorDot) {
-    const cctx = cursorCanvas.getContext("2d");
+  if (!LITE && finePointer && cursorCanvas instanceof HTMLCanvasElement && cursorDot) {
+    const cursorContext = cursorCanvas.getContext("2d");
+    if (!cursorContext) return () => ac.abort();
+    const cctx: CanvasRenderingContext2D = cursorContext;
     const CDPR = Math.min(devicePixelRatio || 1, 2);
     const TRAIL_MS = 370;
     let cw = 0, ch = 0;
@@ -113,9 +137,9 @@ export function initSiteChrome(): () => void {
 
     const mouse = { x: 0, y: 0 };
     const follow = { x: 0, y: 0 };
-    const trail = [];
-    const bursts = [];
-    let shown = false, cursorRaf = 0, lastT = 0, burstHost = null;
+    const trail: Array<{ x: number; y: number; t: number }> = [];
+    const bursts: Array<{ x: number; y: number; ox: number; oy: number; vx: number; vy: number; life: number }> = [];
+    let shown = false, cursorRaf = 0, lastT = 0, burstHost: Element | null = null;
     const kick = () => {
       if (!cursorRaf) cursorRaf = requestAnimationFrame(cursorFrame);
     };
@@ -163,7 +187,8 @@ export function initSiteChrome(): () => void {
     document.addEventListener(
       "mouseover",
       (e) => {
-        const t = e.target;
+        const t = e.target instanceof Element ? e.target : null;
+        if (!t) return;
         cursorDot.classList.toggle("is-hover", !!(t.closest && t.closest(hoverables)));
         const host = t.closest && t.closest(".btn, .service-card, .work-card, .tool-card, .nav-links a, .tool-page button");
         if (!host || host === burstHost || !shown) return;
@@ -183,12 +208,13 @@ export function initSiteChrome(): () => void {
     document.addEventListener(
       "mouseout",
       (e) => {
-        if (burstHost && !burstHost.contains(e.relatedTarget)) burstHost = null;
+        const related = e.relatedTarget;
+        if (burstHost && !(related instanceof Node && burstHost.contains(related))) burstHost = null;
       },
       sig
     );
 
-    function cursorFrame(now) {
+    function cursorFrame(now: number) {
       cursorRaf = 0;
       const f = lastT ? Math.min((now - lastT) / 16.667, 3) : 1;
       lastT = now;
@@ -246,8 +272,12 @@ export function initSiteChrome(): () => void {
   }
 
   /* ---------- background ---------- */
-  const bgCanvas = document.getElementById("bg-canvas");
-  const bctx = bgCanvas.getContext("2d");
+  const bgNode = document.getElementById("bg-canvas");
+  if (!(bgNode instanceof HTMLCanvasElement)) return () => ac.abort();
+  const bgCanvas: HTMLCanvasElement = bgNode;
+  const bgContext = bgCanvas.getContext("2d");
+  if (!bgContext) return () => ac.abort();
+  const bctx: CanvasRenderingContext2D = bgContext;
   let BW = 0, BH = 0;
   const DPR = Math.min(devicePixelRatio || 1, 2);
   function fitBG() {
@@ -261,7 +291,9 @@ export function initSiteChrome(): () => void {
   }
   fitBG();
 
-  let traces = [], travelers = [], traceAlpha = 1, rewiring = false;
+  type Trace = { pts: Array<{ x: number; y: number }>; segs: number[]; len: number; crimson: boolean };
+  type Traveler = { trace: number; t: number; speed: number };
+  let traces: Trace[] = [], travelers: Traveler[] = [], traceAlpha = 1, rewiring = false;
   function buildTraces() {
     traces = [];
     travelers = [];
@@ -279,7 +311,7 @@ export function initSiteChrome(): () => void {
         }
         pts.push({ x, y });
       }
-      const segs = [];
+      const segs: number[] = [];
       let len = 0;
       for (let k = 1; k < pts.length; k++) {
         const s = Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y);
@@ -303,9 +335,9 @@ export function initSiteChrome(): () => void {
   rewireTraces = () => {
     if (rewiring || prefersReduced) return;
     rewiring = true;
-    const fade = (from, to, ms, done) => {
+    const fade = (from: number, to: number, ms: number, done: () => void) => {
       const t0 = performance.now();
-      const step = (now) => {
+      const step = (now: number) => {
         const k = Math.min(1, (now - t0) / ms);
         const eased = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
         traceAlpha = from + (to - from) * eased;
@@ -320,7 +352,7 @@ export function initSiteChrome(): () => void {
     });
   };
 
-  const particles = [];
+  const particles: Array<{ x: number; y: number; vx: number; vy: number; r: number }> = [];
   const P_COUNT = LITE ? 10 : 18;
   for (let i = 0; i < P_COUNT; i++) {
     particles.push({
@@ -331,7 +363,7 @@ export function initSiteChrome(): () => void {
       r: 1 + Math.random() * 1.6,
     });
   }
-  function pointAt(tr, t) {
+  function pointAt(tr: Trace, t: number) {
     let d = t * tr.len;
     for (let i = 1; i < tr.pts.length; i++) {
       const seg = tr.segs[i - 1];
@@ -347,10 +379,11 @@ export function initSiteChrome(): () => void {
     return tr.pts[tr.pts.length - 1];
   }
 
-  let C = {};
+  type CanvasColors = { grid: string; node: string; trace: string; traceCr: string; nodeInk: string; nodeCr: string; link: string; particle: string };
+  let C: CanvasColors = { grid: "", node: "", trace: "", traceCr: "", nodeInk: "", nodeCr: "", link: "", particle: "" };
   function refreshCanvasColors() {
     const s = getComputedStyle(document.documentElement);
-    const v = (n) => s.getPropertyValue(n).trim();
+    const v = (n: string) => s.getPropertyValue(n).trim();
     C = {
       grid: v("--c-grid"),
       node: v("--c-node"),
@@ -394,7 +427,8 @@ export function initSiteChrome(): () => void {
       bctx.beginPath();
       tr.pts.forEach((p, i) => {
         const py = p.y + yOff;
-        i === 0 ? bctx.moveTo(p.x, py) : bctx.lineTo(p.x, py);
+        if (i === 0) bctx.moveTo(p.x, py);
+        else bctx.lineTo(p.x, py);
       });
       bctx.strokeStyle = tr.crimson ? C.traceCr : C.trace;
       bctx.lineWidth = 1.2;
@@ -427,7 +461,7 @@ export function initSiteChrome(): () => void {
     });
     bctx.restore();
 
-    const py = (p) => ((p.y - partShift) % BH + BH) % BH;
+    const py = (p: { x: number; y: number }) => ((p.y - partShift) % BH + BH) % BH;
     particles.forEach((p) => {
       p.x += p.vx;
       p.y += p.vy;
@@ -460,18 +494,36 @@ export function initSiteChrome(): () => void {
   }
 
   let bgRaf = 0;
+  let bgRunning = false;
   const bgLoop = () => {
+    if (!bgRunning) return;
     bgRaf = requestAnimationFrame(bgLoop);
-    if (document.hidden) return;
     drawBG();
   };
-  if (!prefersReduced) bgRaf = requestAnimationFrame(bgLoop);
+  const startBg = () => {
+    if (bgRunning || document.hidden || prefersReduced) return;
+    bgRunning = true;
+    bgRaf = requestAnimationFrame(bgLoop);
+  };
+  const stopBg = () => {
+    bgRunning = false;
+    cancelAnimationFrame(bgRaf);
+  };
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (document.hidden) stopBg();
+      else startBg();
+    },
+    sig,
+  );
+  if (!prefersReduced) startBg();
   else drawBG();
-  ac.signal.addEventListener("abort", () => cancelAnimationFrame(bgRaf));
+  ac.signal.addEventListener("abort", () => stopBg());
 
   /* ---------- scroll signal + nav state ---------- */
-  const signalFill = document.querySelector("#scroll-signal .fill");
-  const signalPulse = document.querySelector("#scroll-signal .pulse");
+  const signalFill = document.querySelector<HTMLElement>("#scroll-signal .fill");
+  const signalPulse = document.querySelector<HTMLElement>("#scroll-signal .pulse");
   const nav = document.getElementById("nav");
   const onScrollChrome = () => {
     const y = lenis ? lenis.scroll : window.scrollY;

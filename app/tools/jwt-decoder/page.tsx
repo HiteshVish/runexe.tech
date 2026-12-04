@@ -1,5 +1,5 @@
 import JwtDecoderApp from "@/components/tools/JwtDecoderApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolApp, toolsCrumb } from "@/components/seo/JsonLd";
 import ToolGuide, { type GuideFaq, type GuideSection } from "@/components/seo/ToolGuide";
 import { SITE_URL, pageMetadata } from "@/lib/seo/site";
 
@@ -67,7 +67,7 @@ const appLd = toolApp("jwt-decoder", {
 export default function JwtDecoderPage() {
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}/tools/jwt-decoder`, faq))} />
+      <JsonLd data={graph(toolsCrumb("JWT Decoder", "/tools/jwt-decoder"), appLd, faqPage(`${SITE_URL}/tools/jwt-decoder`, faq))} />
       <JwtDecoderApp />
       <ToolGuide
         tool="jwt-decoder"

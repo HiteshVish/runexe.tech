@@ -25,6 +25,8 @@
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 10px;
   margin: 16px 0;
+  padding: 0;
+  list-style: none;
 }
 .wc-stat {
   border: 1px solid var(--line);
@@ -36,13 +38,15 @@
   border-color: var(--crimson);
   background: color-mix(in srgb, var(--crimson) 8%, var(--bg-warm));
 }
-.wc-stat dt {
+.wc-stat-label {
+  display: block;
   font-size: 0.72rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--ink-40);
 }
-.wc-stat dd {
+.wc-stat-value {
+  display: block;
   margin: 4px 0 0;
   font-family: var(--font-head);
   font-size: 1.25rem;
@@ -76,6 +80,18 @@
 .wc-page .ic-chip[aria-pressed="true"] {
   border-color: var(--crimson);
   color: var(--crimson);
+}
+
+.qr-landing-nav nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.qr-landing-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 2px;
 }
 
 .wc-kw th,

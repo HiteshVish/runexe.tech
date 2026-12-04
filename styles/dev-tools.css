@@ -1,9 +1,10 @@
 /* Shared layout for the in-browser developer tools (JSON, Base64, JWT, UUID, hash). */
 .dt-page{
   --dt-mono:var(--font-plex-mono),'IBM Plex Mono',Menlo,monospace;
-  --dt-ok:#2f9e44;
+  --dt-ok:#0f7a34;
   font-family:var(--font-body);color:var(--ink);
 }
+html[data-theme="dark"] .dt-page{--dt-ok:#2f9e44}
 .dt-page *{box-sizing:border-box}
 .dt-wrap{max-width:1160px;margin:0 auto;padding:40px 24px 24px}
 

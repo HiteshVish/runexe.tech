@@ -8,7 +8,7 @@
   --st-faint: var(--ink-40);
   --st-line: var(--line);
   --st-crimson: var(--crimson);
-  --st-ok: #2f9e44;
+  --st-ok: #0f7a34;
   --st-warn: #b7791f;
   --st-soft: color-mix(in srgb, var(--ink) 3.5%, var(--bg-2));
   --st-display: var(--font-head);

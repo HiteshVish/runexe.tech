@@ -1,5 +1,5 @@
 import JsonFormatterApp from "@/components/tools/JsonFormatterApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolApp, toolsCrumb } from "@/components/seo/JsonLd";
 import ToolGuide, { type GuideFaq, type GuideSection } from "@/components/seo/ToolGuide";
 import { SITE_URL, pageMetadata } from "@/lib/seo/site";
 
@@ -81,7 +81,7 @@ const appLd = toolApp("json-formatter", {
 export default function JsonFormatterPage() {
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}/tools/json-formatter`, faq))} />
+      <JsonLd data={graph(toolsCrumb("JSON Formatter", "/tools/json-formatter"), appLd, faqPage(`${SITE_URL}/tools/json-formatter`, faq))} />
       <JsonFormatterApp />
       <ToolGuide
         tool="json-formatter"

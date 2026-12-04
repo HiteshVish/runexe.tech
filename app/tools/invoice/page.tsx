@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import InvoiceApp from "@/components/invoice/InvoiceApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolApp, toolsCrumb } from "@/components/seo/JsonLd";
 import ToolGuide, { type GuideFaq, type GuideSection } from "@/components/seo/ToolGuide";
 import { gstLookupConfig, visitorCountry } from "@/lib/invoice";
 import { SITE_URL, pageMetadata } from "@/lib/seo/site";
@@ -61,14 +61,15 @@ const sections: GuideSection[] = [
   },
   {
     heading: "Privacy and data handling",
-    body: "Invoice details are sent to the runexe.tech server only to render the preview and the PDF; the tool does not store invoices in a database. If “Remember on this device” is ticked, your business profile is saved in your own browser’s local storage, and you can clear it at any time.",
+    body: "The form stays in your browser until you preview or download. Those requests send the invoice, including any logo or signature, to the runexe.tech server so it can build the HTML and PDF. The server does not write the invoice into a database. Responses are marked not to be stored. Optional lookups send only the value you asked about: an IFSC code to Razorpay’s public IFSC service, an Indian PIN code to the Postal PIN API, an EU VAT number to the European Commission’s VIES service, and a GSTIN to the lookup provider configured on the server when that feature is turned on. “Remember on this device” saves the business profile in this browser’s local storage (runexe-invoice-profile). The last invoice number can also be saved locally. Clear both from the cookie preferences on the privacy policy.",
   },
   {
     heading: "Limitations",
     list: [
-      "This is a document tool, not tax advice. Confirm the right tax treatment and rates for your business.",
-      "Automatic GSTIN detail lookup is only available when it is enabled on the server.",
-      "JavaScript is required for the form, preview and PDF download.",
+      "This is a document tool, not tax, legal, or accounting advice. You choose the tax treatment and rates.",
+      "India GST splits CGST and SGST from one rounded half of the rate so the two halves match. Totals are rounded to paise. Confirm the figures before you file or send the invoice.",
+      "A GSTIN checksum check is not a government registration lookup. Business details appear only when server-side GST lookup is enabled and the provider returns them.",
+      "JavaScript is required for the form, preview, and PDF download.",
     ],
   },
 ];
@@ -132,7 +133,7 @@ export default async function InvoicePage({ searchParams }: PageProps) {
 
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}/tools/invoice`, faq))} />
+      <JsonLd data={graph(toolsCrumb("Invoice Generator", "/tools/invoice"), appLd, faqPage(`${SITE_URL}/tools/invoice`, faq))} />
       <InvoiceApp gstLookup={gstCfg.enabled} country={country} />
       <ToolGuide
         tool="invoice"

@@ -1,20 +1,22 @@
 import { randomBytes } from "crypto";
+import { DOWNLOAD_MAX_BYTES, DOWNLOAD_TIMEOUT_MS, enforceSpeedLimit, speedTestHeaders } from "@/lib/speed-test/limits";
 
 export const dynamic = "force-dynamic";
 
-const DEFAULT_BYTES = 10_000_000;
-const MAX_BYTES = 25_000_000;
 const CHUNK = randomBytes(65_536);
 
 export async function GET(request: Request) {
   const url = new URL(request.url);
-  const raw = Number(url.searchParams.get("bytes") ?? DEFAULT_BYTES);
-  const total = Number.isFinite(raw) ? Math.min(MAX_BYTES, Math.max(1, Math.floor(raw))) : DEFAULT_BYTES;
+  const raw = Number(url.searchParams.get("bytes") ?? DOWNLOAD_MAX_BYTES);
+  const total = Number.isFinite(raw) ? Math.min(DOWNLOAD_MAX_BYTES, Math.max(1, Math.floor(raw))) : DOWNLOAD_MAX_BYTES;
+  const blocked = await enforceSpeedLimit(request, "download", total);
+  if (blocked) return blocked;
 
+  const started = Date.now();
   let sent = 0;
   const stream = new ReadableStream<Uint8Array>({
     pull(controller) {
-      if (sent >= total) {
+      if (sent >= total || Date.now() - started > DOWNLOAD_TIMEOUT_MS) {
         controller.close();
         return;
       }
@@ -26,11 +28,9 @@ export async function GET(request: Request) {
   });
 
   return new Response(stream, {
-    headers: {
+    headers: speedTestHeaders({
       "Content-Type": "application/octet-stream",
-      "Cache-Control": "no-store, no-cache, must-revalidate",
       "Content-Encoding": "identity",
-      "Content-Length": String(total),
-    },
+    }),
   });
 }

@@ -1,5 +1,5 @@
 import WordCounterApp from "@/components/tools/WordCounter/WordCounterApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolApp, toolsCrumb } from "@/components/seo/JsonLd";
 import ToolGuide from "@/components/seo/ToolGuide";
 import { WORD_COUNTER_DESCRIPTION, wordFaq, wordSections } from "@/lib/text/tool-content";
 import { SITE_URL, pageMetadata } from "@/lib/seo/site";
@@ -19,7 +19,7 @@ const appLd = toolApp("word-counter", {
 export default function WordCounterPage() {
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}/tools/word-counter`, wordFaq))} />
+      <JsonLd data={graph(toolsCrumb("Word & Character Counter", "/tools/word-counter"), appLd, faqPage(`${SITE_URL}/tools/word-counter`, wordFaq))} />
       <WordCounterApp />
       <ToolGuide tool="word-counter" intro={WORD_COUNTER_DESCRIPTION} sections={wordSections} faq={wordFaq} />
     </>

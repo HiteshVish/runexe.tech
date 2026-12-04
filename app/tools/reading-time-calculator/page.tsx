@@ -1,5 +1,5 @@
 import WordCounterApp from "@/components/tools/WordCounter/WordCounterApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolsCrumb, webAppAtPath } from "@/components/seo/JsonLd";
 import ToolGuide from "@/components/seo/ToolGuide";
 import { wordLandingMeta } from "@/lib/text/landing-meta";
 import { wordFaq, wordSections } from "@/lib/text/tool-content";
@@ -13,7 +13,9 @@ export const metadata = pageMetadata({
   path: meta.path,
 });
 
-const appLd = toolApp("word-counter", {
+const appLd = webAppAtPath({
+  name: meta.h1,
+  path: meta.path,
   description: meta.description,
   category: "UtilitiesApplication",
   features: ["Reading and speaking time", "Browser-only"],
@@ -22,7 +24,7 @@ const appLd = toolApp("word-counter", {
 export default function ReadingTimePage() {
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}${meta.path}`, wordFaq))} />
+      <JsonLd data={graph(toolsCrumb(meta.h1, meta.path), appLd, faqPage(`${SITE_URL}${meta.path}`, wordFaq))} />
       <WordCounterApp
         headerTitle={meta.h1}
         headerLead={meta.lead}

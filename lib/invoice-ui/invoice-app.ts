@@ -1,25 +1,95 @@
-// @ts-nocheck
+type InvoiceClientConfig = {
+  country?: string;
+  gstLookup?: boolean;
+};
+
+type CountryPreset = {
+  mode?: string;
+  currency?: string;
+  tax?: string;
+  rate?: number;
+  label?: string;
+  regLabel?: string;
+};
+
+declare global {
+  interface Window {
+    INVOICE_CONFIG?: InvoiceClientConfig;
+  }
+}
+
 export function initInvoiceApp() {
 (function () {
   'use strict';
 
-  var cfg = window.INVOICE_CONFIG || {};
-  var $ = function (s, r) { return (r || document).querySelector(s); };
-  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  const cfg: InvoiceClientConfig = window.INVOICE_CONFIG || {};
+  interface Field extends HTMLElement {
+    value: string;
+    checked: boolean;
+    files: FileList | null;
+    disabled: boolean;
+    name: string;
+    placeholder: string;
+    type: string;
+    src: string;
+    options: HTMLOptionsCollection;
+    add(option: HTMLOptionElement): void;
+    contentDocument: Document | null;
+  }
+  type RowValues = Record<string, string | number | undefined>;
+  type GstAddress = { label: string; short: string; address: string };
+  type GstRecord = {
+    gstin: string;
+    legal_name: string;
+    trade_name?: string;
+    status?: string;
+    type?: string;
+    constitution?: string;
+    registration_date?: string;
+    cancellation_date?: string;
+    address?: string;
+    state_code?: string;
+    addresses?: GstAddress[];
+  };
+  type ClientIssue = { message: string; section: string; field?: string; row?: number };
+  type LookupResult = { ok?: boolean; notFound?: boolean; message?: string; data?: Record<string, string> };
+  type SamplePreset = {
+    fields: Record<string, string>;
+    items?: RowValues[];
+    radios?: Record<string, string>;
+    accent?: string;
+    currency?: string;
+  };
+  type SavedProfile = {
+    fields: Record<string, string>;
+    radios: Record<string, string>;
+    accent: string;
+    logo?: string;
+    signature?: string;
+  };
+  const $ = function (s: string, r?: ParentNode): Field {
+    return (r || document).querySelector(s) as Field;
+  };
+  const $$ = function (s: string, r?: ParentNode): Field[] {
+    return Array.from((r || document).querySelectorAll<Field>(s));
+  };
 
-  var form = $('#invoiceForm');
-  var itemsBody = $('#itemsBody');
-  var rowTpl = $('#rowTemplate');
-  var PROFILE_KEY = 'runexe-invoice-profile';
-  var LAST_NO_KEY = 'runexe-invoice-last-number';
-  var PAGE_WIDTH_PX = 794;
+  const formNode = document.getElementById('invoiceForm');
+  const rowNode = document.getElementById('rowTemplate');
+  if (!(formNode instanceof HTMLFormElement) || !(rowNode instanceof HTMLTemplateElement)) return;
+  const form = formNode;
+  const itemsBody = $('#itemsBody');
+  const rowTpl = rowNode;
+  const PROFILE_KEY = 'runexe-invoice-profile';
+  const LAST_NO_KEY = 'runexe-invoice-last-number';
+  const PAGE_WIDTH_PX = 794;
 
-  var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   $('.logo-light').style.display = isDark ? 'none' : 'block';
   $('.logo-dark').style.display = isDark ? 'block' : 'none';
 
   /* Starting defaults by visitor country (from the server's IP lookup). Currencies must exist in CURRENCIES. */
-  var COUNTRY_PRESETS = {
+  const COUNTRY_PRESETS: Record<string, CountryPreset> = {
     IN: { mode: 'in_gst', currency: 'INR' },
     HK: { mode: 'no_tax', currency: 'HKD' },
     US: { mode: 'no_tax', currency: 'USD', regLabel: 'EIN' },
@@ -41,19 +111,19 @@ export function initInvoiceApp() {
     PH: { tax: 'VAT', rate: 12, label: 'TIN' },
     ZA: { tax: 'VAT', rate: 15, label: 'VAT No.' }
   };
-  var EU_VAT_RATES = {
+  const EU_VAT_RATES: Record<string, number> = {
     AT: 20, BE: 21, BG: 20, CY: 19, CZ: 21, DE: 19, DK: 25, EE: 24, ES: 21, FI: 25.5, FR: 20, GR: 24, HR: 25, HU: 27,
     IE: 23, IT: 22, LT: 21, LU: 17, LV: 21, MT: 18, NL: 21, PL: 23, PT: 23, RO: 21, SE: 25, SI: 22, SK: 23
   };
-  var COUNTRY_NAMES = { HK: 'Hong Kong', MO: 'Macau', TW: 'Taiwan' };
+  const COUNTRY_NAMES: Record<string, string> = { HK: 'Hong Kong', MO: 'Macau', TW: 'Taiwan' };
 
-  function geoPreset(code) {
+  function geoPreset(code?: string) {
     if (!code) return null;
-    var p = COUNTRY_PRESETS[code]
+    const p: CountryPreset = COUNTRY_PRESETS[code]
       || (EU_VAT_RATES[code] !== undefined ? { currency: 'EUR', tax: 'VAT', rate: EU_VAT_RATES[code], label: 'VAT No.' } : {});
-    var name = COUNTRY_NAMES[code];
+    let name = COUNTRY_NAMES[code];
     if (!name) {
-      try { name = new Intl.DisplayNames(['en'], { type: 'region' }).of(code); } catch (e) { name = ''; }
+      try { name = new Intl.DisplayNames(['en'], { type: 'region' }).of(code) || ''; } catch { name = ''; }
     }
     if (!name || name === code) return null;
     return {
@@ -64,9 +134,9 @@ export function initInvoiceApp() {
     };
   }
 
-  var GEO = geoPreset(cfg.country);
+  const GEO = geoPreset(cfg.country);
 
-  var MODE_DEFAULTS = {
+  const MODE_DEFAULTS: Record<string, { currency?: string; taxIdLabel?: string; country?: string }> = {
     no_tax:     { currency: GEO ? GEO.currency : 'HKD', taxIdLabel: (GEO && GEO.regLabel) || 'Business Registration No.', country: GEO ? GEO.name : 'Hong Kong' },
     in_gst:     { currency: 'INR' },
     in_export:  { currency: 'USD' },
@@ -77,34 +147,40 @@ export function initInvoiceApp() {
   function applyGeoFields() {
     if (!GEO) return;
     $('#seller_country').value = GEO.name;
-    $('#buyer_country').placeholder = 'e.g. ' + GEO.name;
+    $('#buyer_country').placeholder = 'e.g. ' + (GEO.name || '');
     if (GEO.tax) {
       $('#tax_name').value = GEO.tax;
-      $('#default_rate_custom').value = GEO.rate;
+      $('#default_rate_custom').value = String(GEO.rate ?? '');
       $('#default_rate_custom').dataset.prev = String(GEO.rate);
     }
   }
 
   function applyGeoDefaults() {
     if (!GEO) return;
-    form.querySelector('input[name="mode"][value="' + GEO.mode + '"]').checked = true;
+    const modeInput = form.querySelector('input[name="mode"][value="' + GEO.mode + '"]');
+    if (modeInput instanceof HTMLInputElement) modeInput.checked = true;
     applyGeoFields();
-    var note = $('#geoNote');
-    var what = GEO.mode === 'in_gst' ? 'India GST, INR'
+    const note = $('#geoNote');
+    const what = GEO.mode === 'in_gst' ? 'India GST, INR'
       : (GEO.tax ? GEO.tax + ' ' + GEO.rate + '%, ' + GEO.currency : 'no tax, ' + GEO.currency);
     $('span', note).textContent = 'Set up for ' + GEO.name + ' (' + what + ') based on your location. You can change any of it.';
     note.hidden = false;
   }
 
-  var STATES = {};
-  $$('#seller_state option').forEach(function (o) { if (o.value) STATES[o.value] = o.textContent.replace(/^\d+ - /, ''); });
+  const STATES: Record<string, string> = {};
+  $$('#seller_state option').forEach(function (o) {
+    if (o instanceof HTMLOptionElement && o.value) STATES[o.value] = (o.textContent || '').replace(/^\d+ - /, '');
+  });
 
-  function mode() { return form.querySelector('input[name="mode"]:checked').value; }
-  function exportType() { return form.querySelector('input[name="export_type"]:checked').value; }
-  function isIndia() { var m = mode(); return m === 'in_gst' || m === 'in_export'; }
-  function taxesOn() { var m = mode(); return m !== 'no_tax' && !(m === 'in_export' && exportType() === 'lut'); }
+  function checkedValue(name: string): string {
+    const input = form.querySelector<HTMLInputElement>('input[name="' + name + '"]:checked');
+    return input ? input.value : '';
+  }
+  function mode() { return checkedValue('mode'); }
+  function exportType() { return checkedValue('export_type'); }
+  function taxesOn() { const m = mode(); return m !== 'no_tax' && !(m === 'in_export' && exportType() === 'lut'); }
   function defaultRate() {
-    var m = mode();
+    const m = mode();
     if (m === 'custom_tax') return $('#default_rate_custom').value;
     if (m === 'in_gst' || (m === 'in_export' && exportType() === 'igst')) return $('#default_rate_gst').value;
     return '';
@@ -113,10 +189,10 @@ export function initInvoiceApp() {
   /* ---------------- Visibility by mode ---------------- */
 
   function applyVisibility() {
-    var m = mode();
-    var et = exportType();
+    const m = mode();
+    const et = exportType();
     $$('[data-modes], [data-export], [data-gst-rate]').forEach(function (el) {
-      var show = true;
+      let show = true;
       if (el.dataset.modes) show = el.dataset.modes.split(' ').indexOf(m) !== -1;
       if (show && el.dataset.export) show = el.dataset.export === et;
       if (show && el.hasAttribute('data-gst-rate')) show = !(m === 'in_export' && et === 'lut');
@@ -124,8 +200,8 @@ export function initInvoiceApp() {
       el.hidden = !show;
     });
     $$('.tax-col-label, [data-f="tax_rate"]').forEach(function (el) {
-      var cell = el.closest('td, th');
-      if (cell && !taxesOn()) cell.hidden = true;
+      const cell = el.closest('td, th');
+      if (cell instanceof HTMLElement && !taxesOn()) cell.hidden = true;
     });
     $$('input, select, textarea', form).forEach(function (el) {
       if (el.type === 'hidden' || el.hasAttribute('data-file')) return;
@@ -135,17 +211,17 @@ export function initInvoiceApp() {
   }
 
   function updateLabels() {
-    var m = mode();
-    var label = $('#tax_id_label').value.trim() || (m === 'no_tax' ? 'Business Registration No.' : 'VAT No.');
+    const m = mode();
+    const label = $('#tax_id_label').value.trim() || (m === 'no_tax' ? 'Business Registration No.' : 'VAT No.');
     $('.tax-id-label').textContent = label;
     $('.buyer-tax-id-label').textContent = m === 'in_export' ? 'Client tax ID' : 'Client ' + label;
-    var taxName = m === 'custom_tax' ? ($('#tax_name').value.trim() || 'Tax') : 'GST';
+    const taxName = m === 'custom_tax' ? ($('#tax_name').value.trim() || 'Tax') : 'GST';
     $('.tax-col-label').textContent = taxName + ' %';
   }
 
   function onModeChange() {
-    var d = MODE_DEFAULTS[mode()];
-    $('#currency').value = d.currency;
+    const d = MODE_DEFAULTS[mode()];
+    $('#currency').value = d?.currency || '';
     if (d.taxIdLabel) $('#tax_id_label').value = d.taxIdLabel;
     if (d.country !== undefined && !$('#seller_country').value.trim()) $('#seller_country').value = d.country;
     fillEmptyRates();
@@ -156,43 +232,43 @@ export function initInvoiceApp() {
 
   /* ---------------- Line items ---------------- */
 
-  function round2(n) { return Math.round((n + Number.EPSILON) * 100) / 100; }
+  function round2(n: number) { return Math.round((n + Number.EPSILON) * 100) / 100; }
 
-  function formatAmount(n) {
-    var cur = $('#currency').value;
+  function formatAmount(n: number) {
+    const cur = $('#currency').value;
     return n.toLocaleString(cur === 'INR' ? 'en-IN' : 'en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  function autoGrow(el) {
+  function autoGrow(el: HTMLElement) {
     el.style.height = 'auto';
     el.style.height = Math.max(38, el.scrollHeight + 2) + 'px';
   }
 
   function renumberRows() {
     $$('.item-row', itemsBody).forEach(function (row, i) {
-      $$('[data-f]', row).forEach(function (el) { el.name = 'items[' + i + '][' + el.dataset.f + ']'; });
+      $$('[data-f]', row).forEach(function (el) { el.name = 'items[' + i + '][' + (el.dataset.f || '') + ']'; });
     });
   }
 
-  function updateRowAmount(row) {
-    var qty = parseFloat($('[data-f="qty"]', row).value) || 0;
-    var price = parseFloat($('[data-f="price"]', row).value) || 0;
-    var disc = Math.min(100, Math.max(0, parseFloat($('[data-f="discount"]', row).value) || 0));
-    var gross = round2(qty * price);
+  function updateRowAmount(row: ParentNode) {
+    const qty = parseFloat($('[data-f="qty"]', row).value) || 0;
+    const price = parseFloat($('[data-f="price"]', row).value) || 0;
+    const disc = Math.min(100, Math.max(0, parseFloat($('[data-f="discount"]', row).value) || 0));
+    const gross = round2(qty * price);
     $('.row-amount', row).textContent = formatAmount(round2(gross - round2(gross * disc / 100)));
   }
 
-  function addRow(values, focus) {
-    var frag = rowTpl.content.cloneNode(true);
-    var row = frag.querySelector('.item-row');
+  function addRow(values?: RowValues, focus?: boolean) {
+    const frag = rowTpl.content.cloneNode(true) as DocumentFragment;
+    const row = frag.querySelector('.item-row') as Field;
     $$('[data-modes]', row).forEach(function (td) {
       if (td.querySelector('[data-f="tax_rate"]')) td.classList.add('tax-col-cell');
     });
-    var rate = $('[data-f="tax_rate"]', row);
+    const rate = $('[data-f="tax_rate"]', row);
     rate.value = defaultRate();
     Object.keys(values || {}).forEach(function (k) {
-      var el = $('[data-f="' + k + '"]', row);
-      if (el) el.value = values[k];
+      const el = $('[data-f="' + k + '"]', row);
+      if (el && values && values[k] != null) el.value = String(values[k]);
     });
     itemsBody.appendChild(row);
     renumberRows();
@@ -203,27 +279,32 @@ export function initInvoiceApp() {
     return row;
   }
 
-  function setRows(list) {
+  function setRows(list?: RowValues[]) {
     itemsBody.innerHTML = '';
     (list && list.length ? list : [{}]).forEach(function (v) { addRow(v); });
   }
 
   function fillEmptyRates() {
-    var rate = defaultRate();
+    const rate = defaultRate();
     $$('[data-f="tax_rate"]', itemsBody).forEach(function (el) { if (el.value === '') el.value = rate; });
   }
 
   itemsBody.addEventListener('input', function (e) {
-    var row = e.target.closest('.item-row');
+    const target = e.target;
+    if (!(target instanceof HTMLElement)) return;
+    const row = target.closest('.item-row');
     if (!row) return;
-    if (e.target.dataset.f === 'description') autoGrow(e.target);
+    if (target.dataset.f === 'description') autoGrow(target);
     updateRowAmount(row);
   });
 
   itemsBody.addEventListener('click', function (e) {
-    if (!e.target.closest('[data-remove-row]')) return;
-    var rows = $$('.item-row', itemsBody);
-    var row = e.target.closest('.item-row');
+    const target = e.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (!target.closest('[data-remove-row]')) return;
+    const rows = $$('.item-row', itemsBody);
+    const row = target.closest('.item-row');
+    if (!row) return;
     if (rows.length === 1) {
       $$('[data-f]', row).forEach(function (el) { el.value = el.dataset.f === 'qty' ? '1' : (el.dataset.f === 'tax_rate' ? defaultRate() : ''); });
       updateRowAmount(row);
@@ -239,7 +320,7 @@ export function initInvoiceApp() {
   $$('.default-rate').forEach(function (el) {
     el.dataset.prev = el.value;
     el.addEventListener('change', function () {
-      var prev = el.dataset.prev;
+      const prev = el.dataset.prev;
       $$('[data-f="tax_rate"]', itemsBody).forEach(function (r) { if (r.value === '' || r.value === prev) r.value = el.value; });
       el.dataset.prev = el.value;
     });
@@ -247,38 +328,38 @@ export function initInvoiceApp() {
 
   /* ---------------- GSTIN (offline check + optional lookup) ---------------- */
 
-  var GSTIN_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+  const GSTIN_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-  function gstinError(g) {
+  function gstinError(g: string) {
     if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(g)) return 'Format should look like 27AAPFU0939F1ZV';
     if (!STATES[g.slice(0, 2)]) return 'Unknown state code ' + g.slice(0, 2);
-    var sum = 0;
-    for (var i = 0; i < 14; i++) {
-      var p = GSTIN_CHARS.indexOf(g[i]) * ((i % 2) + 1);
+    let sum = 0;
+    for (let i = 0; i < 14; i++) {
+      const p = GSTIN_CHARS.indexOf(g[i]) * ((i % 2) + 1);
       sum += Math.floor(p / 36) + (p % 36);
     }
     if (GSTIN_CHARS[(36 - (sum % 36)) % 36] !== g[14]) return 'Check digit does not match — please re-check for typos';
     return null;
   }
 
-  var posAuto = true;
+  let posAuto = true;
 
-  function handleGstin(input) {
-    var party = input.dataset.party;
-    var hint = $('.gstin-hint[data-party="' + party + '"]');
-    var g = input.value.toUpperCase().replace(/\s+/g, '');
+  function handleGstin(input: Field) {
+    const party = input.dataset.party;
+    const hint = $('.gstin-hint[data-party="' + party + '"]');
+    const g = input.value.toUpperCase().replace(/\s+/g, '');
     if (input.value !== g) input.value = g;
     hint.className = 'hint gstin-hint';
     if (!g) { hint.textContent = (window.INVOICE_CONFIG || {}).gstLookup ? 'Enter a GSTIN to prefill name and address' : ''; return; }
     if (g.length < 15) { hint.textContent = (15 - g.length) + ' more characters'; return; }
-    var err = gstinError(g);
+    const err = gstinError(g);
     if (err) { hint.textContent = err; hint.classList.add('err'); return; }
-    var code = g.slice(0, 2);
+    const code = g.slice(0, 2);
     hint.textContent = 'Valid · ' + STATES[code] + ' (' + code + ')';
     hint.classList.add('ok');
-    var pan = $('#' + party + '_pan');
+    const pan = $('#' + party + '_pan');
     if (pan && (!pan.value || pan.dataset.auto === '1')) { pan.value = g.slice(2, 12); pan.dataset.auto = '1'; }
-    var state = $('#' + party + '_state');
+    const state = $('#' + party + '_state');
     if (state) state.value = code;
     if (party === 'buyer') syncPlaceOfSupply();
     updateSupplyHint();
@@ -286,15 +367,15 @@ export function initInvoiceApp() {
   }
 
   function syncPlaceOfSupply() {
-    var buyerState = $('#buyer_state').value;
+    const buyerState = $('#buyer_state').value;
     if (posAuto && buyerState) $('#place_of_supply').value = buyerState;
     updateSupplyHint();
   }
 
   function updateSupplyHint() {
-    var hint = $('#supplyHint');
-    var seller = $('#seller_state').value;
-    var pos = $('#place_of_supply').value;
+    const hint = $('#supplyHint');
+    const seller = $('#seller_state').value;
+    const pos = $('#place_of_supply').value;
     hint.className = 'hint';
     if (mode() !== 'in_gst' || !seller || !pos) {
       hint.textContent = 'Filled from the client\'s GSTIN or state. Decides CGST + SGST vs IGST.';
@@ -314,67 +395,70 @@ export function initInvoiceApp() {
 
   /* ---------------- GST prefill ---------------- */
 
-  var gstResults = {};
-  var gstAutoTried = {};
+  const gstResults: Record<string, GstRecord> = {};
+  const gstAutoTried: Record<string, boolean> = {};
 
-  function gstCard(party) { return $('.gst-card[data-party="' + party + '"]'); }
+  function gstCard(party?: string) { return $('.gst-card[data-party="' + (party || '') + '"]'); }
 
-  function renderGstCard(party, d) {
-    var card = gstCard(party);
+  function renderGstCard(party: string, d: GstRecord) {
+    const card = gstCard(party);
     card.dataset.gstin = d.gstin;
     $('.gst-card-name', card).textContent = d.legal_name;
-    var badge = $('.gst-badge', card);
-    var active = !d.status || /^active$/i.test(d.status);
+    const badge = $('.gst-badge', card);
+    const active = !d.status || /^active$/i.test(d.status);
     badge.textContent = d.status || 'Unknown';
     badge.className = 'gst-badge ' + (active ? 'ok' : 'err');
     $('.gst-card-meta', card).textContent = [d.type, d.constitution, d.registration_date ? 'Registered ' + d.registration_date : '']
       .filter(Boolean).join(' · ');
-    var warn = $('.gst-card-warn', card);
+    const warn = $('.gst-card-warn', card);
     warn.hidden = active;
-    warn.textContent = active ? '' : 'This GST registration is ' + d.status.toLowerCase()
+    warn.textContent = active ? '' : 'This GST registration is ' + (d.status || 'unknown').toLowerCase()
       + (d.cancellation_date ? ' (since ' + d.cancellation_date + ')' : '') + '. Check with the business before issuing a GST invoice.';
 
-    var nameSel = $('.gst-name-choice', card);
+    const nameSel = $('.gst-name-choice', card);
     nameSel.innerHTML = '';
     [['legal', 'Legal name: ' + d.legal_name], ['trade', 'Trade name: ' + d.trade_name]].forEach(function (o, i) {
       if (i === 1 && (!d.trade_name || d.trade_name === d.legal_name)) return;
       nameSel.add(new Option(o[1], o[0]));
     });
-    nameSel.closest('.gst-choice').hidden = nameSel.options.length < 2;
+    const nameChoice = nameSel.closest('.gst-choice');
+    if (nameChoice instanceof HTMLElement) nameChoice.hidden = nameSel.options.length < 2;
 
-    var addrSel = $('.gst-address-choice', card);
+    const addrSel = $('.gst-address-choice', card);
     addrSel.innerHTML = '';
     (d.addresses || []).forEach(function (a, i) { addrSel.add(new Option(a.label + ' · ' + a.short, String(i))); });
-    addrSel.closest('.gst-choice').hidden = addrSel.options.length < 2;
-    var current = $('#' + party + '_address').value;
-    var match = (d.addresses || []).findIndex(function (a) { return a.address === current; });
+    const addressChoice = addrSel.closest('.gst-choice');
+    if (addressChoice instanceof HTMLElement) addressChoice.hidden = addrSel.options.length < 2;
+    const current = $('#' + party + '_address').value;
+    const match = (d.addresses || []).findIndex(function (a) { return a.address === current; });
     if (match >= 0) addrSel.value = String(match);
-    var name = $('#' + party + '_name').value;
+    const name = $('#' + party + '_name').value;
     nameSel.value = name && name === d.trade_name && d.trade_name !== d.legal_name ? 'trade' : 'legal';
     card.hidden = false;
   }
 
-  function applyGst(party, d, overwrite) {
-    var name = $('#' + party + '_name');
-    var address = $('#' + party + '_address');
+  function applyGst(party: string, d: GstRecord, overwrite?: boolean) {
+    const name = $('#' + party + '_name');
+    const address = $('#' + party + '_address');
     if (overwrite || !name.value.trim()) name.value = d.legal_name;
     if (d.address && (overwrite || !address.value.trim())) address.value = d.address;
     if (d.state_code) $('#' + party + '_state').value = d.state_code;
     if (party === 'buyer') syncPlaceOfSupply();
     handlePin(party);
     renderGstCard(party, d);
-    var hint = $('.gstin-hint[data-party="' + party + '"]');
+    const hint = $('.gstin-hint[data-party="' + party + '"]');
     hint.textContent = 'Prefilled from GST records · ' + STATES[d.gstin.slice(0, 2)] + ' (' + d.gstin.slice(0, 2) + ')';
     hint.className = 'hint gstin-hint ok';
     schedulePreview();
   }
 
-  function lookupGst(party, auto) {
-    var input = $('#' + party + '_tax_id');
-    var hint = $('.gstin-hint[data-party="' + party + '"]');
-    var btn = $('.gst-fetch[data-party="' + party + '"]');
-    var g = input.value.trim().toUpperCase();
-    var err = gstinError(g);
+  function lookupGst(party?: string, auto?: boolean) {
+    if (!party) return;
+    const input = $('#' + party + '_tax_id');
+    const hint = $('.gstin-hint[data-party="' + party + '"]');
+    const btn = $('.gst-fetch[data-party="' + party + '"]');
+    const g = input.value.trim().toUpperCase();
+    const err = gstinError(g);
     if (err) { hint.textContent = err; hint.className = 'hint gstin-hint err'; return; }
     if (gstResults[g]) { applyGst(party, gstResults[g], !auto); return; }
     btn.disabled = true;
@@ -383,21 +467,21 @@ export function initInvoiceApp() {
     hint.className = 'hint gstin-hint';
     fetch('/api/invoice/gst-lookup?gstin=' + encodeURIComponent(g), { headers: { Accept: 'application/json' } })
       .then(function (r) { return r.json(); })
-      .then(function (res) {
-        if (!res.ok) throw new Error(res.message || 'Lookup failed');
+      .then(function (res: GstRecord & { ok?: boolean; message?: string; data?: GstRecord }) {
+        if (!res.ok || !res.data) throw new Error(res.message || 'Lookup failed');
         if (input.value.trim().toUpperCase() !== g) return;
         gstResults[g] = res.data;
         applyGst(party, res.data, !auto);
       })
-      .catch(function (e) { hint.textContent = e.message; hint.className = 'hint gstin-hint err'; })
+      .catch(function (e: unknown) { hint.textContent = e instanceof Error ? e.message : 'Lookup failed'; hint.className = 'hint gstin-hint err'; })
       .finally(function () { btn.disabled = false; btn.textContent = 'Prefill'; });
   }
 
-  function maybeAutoPrefill(input) {
+  function maybeAutoPrefill(input: Field) {
     if (!(window.INVOICE_CONFIG || {}).gstLookup) return;
-    var party = input.dataset.party;
-    var g = input.value;
-    var card = gstCard(party);
+    const party = input.dataset.party;
+    const g = input.value;
+    const card = gstCard(party);
     if (card.dataset.gstin !== g) card.hidden = true;
     if (g.length !== 15 || gstinError(g) || gstAutoTried[party + g]) return;
     if ($('#' + party + '_name').value.trim() && $('#' + party + '_address').value.trim()) return;
@@ -410,17 +494,22 @@ export function initInvoiceApp() {
     btn.addEventListener('click', function () { lookupGst(btn.dataset.party, false); });
   });
   $$('.gst-card').forEach(function (card) {
-    var party = card.dataset.party;
+    const party = card.dataset.party;
     $('.gst-name-choice', card).addEventListener('change', function (e) {
-      var d = gstResults[card.dataset.gstin];
+      const choice = e.target;
+      if (!(choice instanceof HTMLSelectElement)) return;
+      const d = gstResults[card.dataset.gstin || ''];
       if (!d) return;
-      $('#' + party + '_name').value = e.target.value === 'trade' ? d.trade_name : d.legal_name;
+      $('#' + party + '_name').value = choice.value === 'trade' ? (d.trade_name || '') : d.legal_name;
       schedulePreview();
     });
     $('.gst-address-choice', card).addEventListener('change', function (e) {
-      var d = gstResults[card.dataset.gstin];
-      if (!d) return;
-      $('#' + party + '_address').value = d.addresses[+e.target.value].address;
+      const choice = e.target;
+      if (!(choice instanceof HTMLSelectElement)) return;
+      const d = gstResults[card.dataset.gstin || ''];
+      const address = d?.addresses?.[Number(choice.value)];
+      if (!address) return;
+      $('#' + party + '_address').value = address.address;
       handlePin(party);
       schedulePreview();
     });
@@ -428,10 +517,10 @@ export function initInvoiceApp() {
 
   /* ---------------- IFSC, PIN code & EU VAT lookups ---------------- */
 
-  var lookupCache = {};
+  const lookupCache: Record<string, Promise<LookupResult>> = {};
 
-  function lookup(type, q) {
-    var key = type + ':' + q;
+  function lookup(type: string, q: string): Promise<LookupResult> {
+    const key = type + ':' + q;
     if (!lookupCache[key]) {
       lookupCache[key] = fetch('/api/invoice/lookup?type=' + type + '&q=' + encodeURIComponent(q), { headers: { Accept: 'application/json' } })
         .then(function (r) {
@@ -449,19 +538,19 @@ export function initInvoiceApp() {
     return lookupCache[key];
   }
 
-  function debounce(fn, ms) {
-    var t;
+  function debounce(fn: () => void, ms: number) {
+    let t: ReturnType<typeof setTimeout> | undefined;
     return function () { clearTimeout(t); t = setTimeout(fn, ms); };
   }
 
-  function isShown(el) { return !el.closest('[hidden]'); }
+  function isShown(el: Element) { return !el.closest('[hidden]'); }
 
-  var IFSC_HINT = 'Bank name fills in from the IFSC';
+  const IFSC_HINT = 'Bank name fills in from the IFSC';
 
   function handleIfsc() {
-    var input = $('#bank_ifsc');
-    var hint = $('#ifscHint');
-    var code = input.value.toUpperCase().replace(/\s+/g, '');
+    const input = $('#bank_ifsc');
+    const hint = $('#ifscHint');
+    const code = input.value.toUpperCase().replace(/\s+/g, '');
     if (input.value !== code) input.value = code;
     hint.className = 'hint';
     if (!code) { hint.textContent = IFSC_HINT; return; }
@@ -474,15 +563,15 @@ export function initInvoiceApp() {
     hint.textContent = 'Looking up bank…';
     lookup('ifsc', code).then(function (res) {
       if (input.value !== code) return;
-      if (!res.ok) { hint.textContent = res.message; hint.className = 'hint err'; return; }
-      var d = res.data;
-      var branch = /branch/i.test(d.branch) ? d.branch : d.branch + ' Branch';
-      var bankName = $('#bank_name');
+      if (!res.ok || !res.data) { hint.textContent = res.message || ''; hint.className = 'hint err'; return; }
+      const d = res.data;
+      const branch = /branch/i.test(d.branch) ? d.branch : d.branch + ' Branch';
+      const bankName = $('#bank_name');
       if (!bankName.value.trim() || bankName.dataset.auto === '1') {
         bankName.value = d.bank + ', ' + branch;
         bankName.dataset.auto = '1';
       }
-      var swift = $('#bank_swift');
+      const swift = $('#bank_swift');
       if (d.swift && !swift.value.trim() && isShown(swift)) swift.value = d.swift;
       hint.textContent = d.bank + ' · ' + branch + (d.city ? ', ' + d.city : '');
       hint.className = 'hint ok';
@@ -490,37 +579,39 @@ export function initInvoiceApp() {
     });
   }
 
-  var PIN_MODES = { seller: ['in_gst', 'in_export'], buyer: ['in_gst'], ship: ['in_gst'] };
+  const PIN_MODES: Record<string, string[]> = { seller: ['in_gst', 'in_export'], buyer: ['in_gst'], ship: ['in_gst'] };
 
-  function findPin(text) {
-    var re = /(?<!\d)([1-9]\d{2}) ?(\d{3})(?!\d)/g;
-    var m, last = null;
+  function findPin(text: string) {
+    const re = /(?<!\d)([1-9]\d{2}) ?(\d{3})(?!\d)/g;
+    let m, last = null;
     while ((m = re.exec(text))) last = { pin: m[1] + m[2], index: m.index };
     return last;
   }
 
-  function addPlaceToAddress(party, parts) {
-    var address = $('#' + party + '_address');
-    var at = findPin(address.value);
+  function addPlaceToAddress(party: string | undefined, parts: string[]) {
+    if (!party) return;
+    const address = $('#' + party + '_address');
+    const at = findPin(address.value);
     if (!at) return;
-    var before = address.value.slice(0, at.index).replace(/[ \t]+$/, '');
-    var sep = !before || /\n$/.test(before) ? '' : (/,$/.test(before) ? ' ' : ', ');
+    const before = address.value.slice(0, at.index).replace(/[ \t]+$/, '');
+    const sep = !before || /\n$/.test(before) ? '' : (/,$/.test(before) ? ' ' : ', ');
     address.value = before + sep + parts.join(', ') + ' ' + address.value.slice(at.index);
     handlePin(party);
     schedulePreview();
   }
 
-  function handlePin(party) {
-    var hint = $('.pin-hint[data-party="' + party + '"]');
-    var address = $('#' + party + '_address');
+  function handlePin(party?: string) {
+    if (!party) return;
+    const hint = $('.pin-hint[data-party="' + party + '"]');
+    const address = $('#' + party + '_address');
     hint.className = 'hint pin-hint';
     hint.textContent = '';
     if (PIN_MODES[party].indexOf(mode()) === -1) return;
-    var at = findPin(address.value);
+    const at = findPin(address.value);
     if (!at) return;
-    var pin = at.pin;
+    const pin = at.pin;
     lookup('pincode', pin).then(function (res) {
-      var now = findPin(address.value);
+      const now = findPin(address.value);
       if (!now || now.pin !== pin) return;
       if (!res.ok) {
         if (res.notFound) {
@@ -529,9 +620,10 @@ export function initInvoiceApp() {
         }
         return;
       }
-      var d = res.data;
-      var place = d.district + ', ' + d.state;
-      var stateSel = $('#' + party + '_state');
+      const d = res.data;
+      if (!d) return;
+      const place = d.district + ', ' + d.state;
+      const stateSel = $('#' + party + '_state');
       if (d.state_code && stateSel) {
         if (!stateSel.value) {
           stateSel.value = d.state_code;
@@ -545,10 +637,10 @@ export function initInvoiceApp() {
       }
       hint.textContent = 'PIN ' + pin + ' · ' + place;
       hint.classList.add('ok');
-      var text = address.value.toLowerCase();
+      const text = address.value.toLowerCase();
       if (text.indexOf(d.state.toLowerCase()) === -1) {
-        var parts = [d.district, d.state].filter(function (p) { return p && text.indexOf(p.toLowerCase()) === -1; });
-        var btn = document.createElement('button');
+        const parts = [d.district, d.state].filter(function (p) { return p && text.indexOf(p.toLowerCase()) === -1; });
+        const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'hint-btn';
         btn.textContent = 'Add “' + parts.join(', ') + '” to address';
@@ -558,26 +650,27 @@ export function initInvoiceApp() {
     });
   }
 
-  var EU_COUNTRIES = {
+  const EU_COUNTRIES: Record<string, string> = {
     AT: 'Austria', BE: 'Belgium', BG: 'Bulgaria', CY: 'Cyprus', CZ: 'Czech Republic', DE: 'Germany', DK: 'Denmark',
     EE: 'Estonia', EL: 'Greece', GR: 'Greece', ES: 'Spain', FI: 'Finland', FR: 'France', HR: 'Croatia', HU: 'Hungary',
     IE: 'Ireland', IT: 'Italy', LT: 'Lithuania', LU: 'Luxembourg', LV: 'Latvia', MT: 'Malta', NL: 'Netherlands',
     PL: 'Poland', PT: 'Portugal', RO: 'Romania', SE: 'Sweden', SI: 'Slovenia', SK: 'Slovakia', XI: 'United Kingdom'
   };
 
-  function handleVat(party) {
-    var input = $('#' + party + '_tax_id_intl');
-    var hint = $('.vat-hint[data-party="' + party + '"]');
-    var q = input.value.toUpperCase().replace(/[\s.\-]/g, '');
+  function handleVat(party?: string) {
+    if (!party) return;
+    const input = $('#' + party + '_tax_id_intl');
+    const hint = $('.vat-hint[data-party="' + party + '"]');
+    const q = input.value.toUpperCase().replace(/[\s.\-]/g, '');
     hint.className = 'hint vat-hint';
     hint.textContent = '';
-    var cc = q.slice(0, 2);
+    const cc = q.slice(0, 2);
     if (!EU_COUNTRIES[cc] || !/^[A-Z]{2}[0-9A-Z]{8,13}$/.test(q) || !isShown(input)) return;
     hint.textContent = 'Checking EU VAT number…';
     lookup('vat', q).then(function (res) {
       if (input.value.toUpperCase().replace(/[\s.\-]/g, '') !== q) return;
-      if (!res.ok) { hint.textContent = res.message; return; }
-      var d = res.data;
+      if (!res.ok || !res.data) { hint.textContent = res.message || ''; return; }
+      const d = res.data;
       if (!d.valid) {
         hint.textContent = 'Not a valid EU VAT number (checked with EU VIES)';
         hint.classList.add('err');
@@ -585,9 +678,9 @@ export function initInvoiceApp() {
       }
       hint.textContent = 'Valid EU VAT number' + (d.name ? ' · ' + d.name : '');
       hint.classList.add('ok');
-      var name = $('#' + party + '_name');
-      var address = $('#' + party + '_address');
-      var country = $('#' + party + '_country');
+      const name = $('#' + party + '_name');
+      const address = $('#' + party + '_address');
+      const country = $('#' + party + '_country');
       if (d.name && !name.value.trim()) name.value = d.name;
       if (d.address && !address.value.trim()) address.value = d.address;
       if (country && !country.value.trim()) country.value = EU_COUNTRIES[cc];
@@ -602,7 +695,9 @@ export function initInvoiceApp() {
   }
 
   $('#bank_ifsc').addEventListener('input', handleIfsc);
-  $('#bank_name').addEventListener('input', function (e) { e.target.dataset.auto = '0'; });
+  $('#bank_name').addEventListener('input', function (e) {
+    if (e.target instanceof HTMLElement) e.target.dataset.auto = '0';
+  });
   $$('.pin-input').forEach(function (el) {
     el.addEventListener('input', debounce(function () { handlePin(el.dataset.party); }, 600));
   });
@@ -615,37 +710,39 @@ export function initInvoiceApp() {
 
   /* ---------------- Logo & signature images ---------------- */
 
-  function setImage(kind, dataUrl) {
-    var zone = $('.drop[data-image="' + kind + '"]');
+  function setImage(kind: string, dataUrl: string) {
+    const zone = $('.drop[data-image="' + kind + '"]');
     $('#' + kind + '_data').value = dataUrl || '';
-    var img = $('img', zone);
+    const img = $('img', zone);
     img.hidden = !dataUrl;
     img.src = dataUrl || '';
     $('[data-remove]', zone).hidden = !dataUrl;
     $('.drop-text', zone).hidden = !!dataUrl;
   }
 
-  function readImage(kind, file) {
+  function readImage(kind: string, file?: File) {
     if (!file) return;
     if (!/^image\/(png|jpeg)$/.test(file.type)) { alert('Please choose a PNG or JPG image.'); return; }
     if (file.size > 2 * 1024 * 1024) { alert('Please choose an image of 2 MB or less.'); return; }
-    var reader = new FileReader();
+    const reader = new FileReader();
     reader.onload = function () {
-      downscale(reader.result, file.type, function (dataUrl) { setImage(kind, dataUrl); schedulePreview(); });
+      if (typeof reader.result === 'string') downscale(reader.result, file.type, function (dataUrl) { setImage(kind, dataUrl); schedulePreview(); });
     };
     reader.readAsDataURL(file);
   }
 
-  function downscale(dataUrl, type, done) {
-    var MAX = 1000;
-    var img = new Image();
+  function downscale(dataUrl: string, type: string, done: (url: string) => void) {
+    const MAX = 1000;
+    const img = new Image();
     img.onload = function () {
-      var scale = Math.min(1, MAX / Math.max(img.width, img.height));
+      const scale = Math.min(1, MAX / Math.max(img.width, img.height));
       if (scale === 1) { done(dataUrl); return; }
-      var canvas = document.createElement('canvas');
+      const canvas = document.createElement('canvas');
       canvas.width = Math.round(img.width * scale);
       canvas.height = Math.round(img.height * scale);
-      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       done(canvas.toDataURL(type === 'image/jpeg' ? 'image/jpeg' : 'image/png', 0.9));
     };
     img.onerror = function () { alert('That image could not be read.'); };
@@ -653,28 +750,31 @@ export function initInvoiceApp() {
   }
 
   $$('.drop').forEach(function (zone) {
-    var kind = zone.dataset.image;
-    var input = $('[data-file="' + kind + '"]');
+    const kind = zone.dataset.image;
+    const input = $('[data-file="' + kind + '"]');
     zone.addEventListener('click', function (e) {
-      if (e.target.closest('[data-remove]')) { setImage(kind, ''); input.value = ''; schedulePreview(); return; }
+      if (e.target instanceof Element && e.target.closest('[data-remove]')) { setImage(kind || '', ''); input.value = ''; schedulePreview(); return; }
       input.click();
     });
     zone.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
     ['dragenter', 'dragover'].forEach(function (t) { zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.add('dragover'); }); });
     ['dragleave', 'drop'].forEach(function (t) { zone.addEventListener(t, function (e) { e.preventDefault(); zone.classList.remove('dragover'); }); });
-    zone.addEventListener('drop', function (e) { readImage(kind, e.dataTransfer.files[0]); });
-    input.addEventListener('change', function () { readImage(kind, input.files[0]); });
+    zone.addEventListener('drop', function (e) {
+      const file = e.dataTransfer?.files[0];
+      if (file) readImage(kind || '', file);
+    });
+    input.addEventListener('change', function () { readImage(kind || '', input.files?.[0]); });
   });
 
   /* ---------------- Dates ---------------- */
 
   function applyPaymentTerms() {
-    var days = $('#payment_terms').value;
-    var date = $('#invoice_date').value;
+    const days = $('#payment_terms').value;
+    const date = $('#invoice_date').value;
     if (days === '' || !date) return;
-    var d = new Date(date + 'T00:00:00');
+    const d = new Date(date + 'T00:00:00');
     d.setDate(d.getDate() + parseInt(days, 10));
-    var pad = function (n) { return String(n).padStart(2, '0'); };
+    const pad = function (n: number) { return String(n).padStart(2, '0'); };
     $('#due_date').value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
   $('#payment_terms').addEventListener('change', applyPaymentTerms);
@@ -682,7 +782,8 @@ export function initInvoiceApp() {
 
   /* ---------------- Design ---------------- */
 
-  function setAccent(color) {
+  function setAccent(color?: string) {
+    if (!color) return;
     color = color.toUpperCase();
     $('#accent').value = color;
     $('#accentPicker').value = color;
@@ -690,29 +791,36 @@ export function initInvoiceApp() {
     $$('.swatch').forEach(function (s) { s.classList.toggle('active', s.dataset.color === color); });
   }
   $$('.swatch').forEach(function (s) { s.addEventListener('click', function () { setAccent(s.dataset.color); schedulePreview(); }); });
-  $('#accentPicker').addEventListener('input', function (e) { setAccent(e.target.value); schedulePreview(); });
+  $('#accentPicker').addEventListener('input', function (e) {
+    if (e.target instanceof HTMLInputElement) setAccent(e.target.value);
+    schedulePreview();
+  });
 
   /* ---------------- Ship to ---------------- */
 
   $('#ship_enabled').addEventListener('change', function (e) {
+    if (!(e.target instanceof HTMLInputElement)) return;
     $('#shipFields').hidden = !e.target.checked;
     applyVisibility();
   });
 
   /* ---------------- Live preview ---------------- */
 
-  var frame = $('#previewFrame');
-  var stage = $('#previewStage');
-  var scroller = $('#previewScroll');
-  var statusEl = $('#previewStatus');
-  var previewTimer = null;
-  var previewSeq = 0;
-  var lastErrors = [];
-  var lastIssues = [];
-  var formRevision = 0;
-  var formRevisionAtPreview = -1;
-  var ISSUE_SECTION_ORDER = ['invoice', 'seller', 'buyer', 'items', 'tax', 'files'];
-  var ISSUE_SECTION_LABELS = {
+  const frameNode = document.getElementById('previewFrame');
+  if (!(frameNode instanceof HTMLIFrameElement)) return;
+  const frame = frameNode;
+  const stage = $('#previewStage');
+  const scroller = $('#previewScroll');
+  const statusEl = $('#previewStatus');
+  let previewTimer: number | null = null;
+  let previewSeq = 0;
+  let lastErrors: string[] = [];
+  let lastIssues: ClientIssue[] = [];
+  let issueDescIds = new Map<ClientIssue, string>();
+  let formRevision = 0;
+  let formRevisionAtPreview = -1;
+  const ISSUE_SECTION_ORDER = ['invoice', 'seller', 'buyer', 'items', 'tax', 'files'];
+  const ISSUE_SECTION_LABELS: Record<string, string> = {
     invoice: 'Invoice details',
     seller: 'Your business',
     buyer: 'Client',
@@ -722,11 +830,11 @@ export function initInvoiceApp() {
   };
 
   function fitPreview() {
-    var doc = frame.contentDocument;
+    const doc = frame.contentDocument;
     if (!doc || !doc.documentElement) return;
-    var h = doc.documentElement.scrollHeight;
+    const h = doc.documentElement.scrollHeight;
     frame.style.height = h + 'px';
-    var scale = Math.min(1, (scroller.clientWidth - 28) / PAGE_WIDTH_PX);
+    const scale = Math.min(1, (scroller.clientWidth - 28) / PAGE_WIDTH_PX);
     stage.style.width = PAGE_WIDTH_PX + 'px';
     stage.style.transform = 'scale(' + scale + ')';
     stage.style.marginBottom = -(h * (1 - scale)) + 'px';
@@ -735,21 +843,21 @@ export function initInvoiceApp() {
   frame.addEventListener('load', fitPreview);
   window.addEventListener('resize', fitPreview);
 
-  function normalizeIssues(issues, errors) {
+  function normalizeIssues(issues: ClientIssue[] | undefined, errors: string[] | undefined): ClientIssue[] {
     if (issues && issues.length) return issues;
     return (errors || []).map(function (msg) {
       return { message: msg, section: 'invoice' };
     });
   }
 
-  function resolveIssueTarget(issue) {
+  function resolveIssueTarget(issue?: ClientIssue | null) {
     if (!issue) return null;
-    var field = issue.field;
+    const field = issue.field;
     if (issue.section === 'items') {
-      var rows = $$('.item-row', itemsBody);
-      var row = issue.row ? rows[issue.row - 1] : rows[0];
+      const rows = $$('.item-row', itemsBody);
+      const row = issue.row ? rows[issue.row - 1] : rows[0];
       if (row && field) {
-        var inRow = $('[data-f="' + field + '"]', row);
+        const inRow = $('[data-f="' + field + '"]', row);
         if (inRow) return inRow;
       }
       if (row) return $('[data-f="description"]', row) || row;
@@ -758,39 +866,55 @@ export function initInvoiceApp() {
     if (field === 'logo') return $('[data-file="logo"]') || $('#logoBtn');
     if (field === 'signature') return $('[data-file="signature"]') || $('#signatureBtn');
     if (field) {
-      var el = $('#' + field);
+      const el = $('#' + field);
       if (el) return el;
     }
     return null;
   }
 
-  function focusIssue(issue) {
-    var el = resolveIssueTarget(issue);
+  function focusIssue(issue?: ClientIssue | null) {
+    const el = resolveIssueTarget(issue);
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     if (typeof el.focus === 'function') {
-      try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); }
+      try { el.focus({ preventScroll: true }); } catch { el.focus(); }
     }
   }
 
-  function syncFieldHighlights(issues) {
-    $$('.field-invalid', form).forEach(function (el) { el.classList.remove('field-invalid'); });
+  function syncFieldHighlights(issues: ClientIssue[]) {
+    $$('.field-invalid', form).forEach(function (el) {
+      el.classList.remove('field-invalid');
+      el.removeAttribute('aria-invalid');
+      el.removeAttribute('aria-describedby');
+    });
+    const described = new Map<HTMLElement, string[]>();
     issues.forEach(function (issue) {
-      var el = resolveIssueTarget(issue);
-      if (el && el.classList) el.classList.add('field-invalid');
+      const el = resolveIssueTarget(issue);
+      const id = issueDescIds.get(issue);
+      if (!el || !el.classList || !id) return;
+      const ids = described.get(el) || [];
+      ids.push(id);
+      described.set(el, ids);
+      el.classList.add('field-invalid');
+      el.setAttribute('aria-invalid', 'true');
+    });
+    described.forEach(function (ids, el) {
+      el.setAttribute('aria-describedby', ids.join(' '));
     });
   }
 
-  function appendIssueRow(list, issue) {
-    var li = document.createElement('li');
+  function appendIssueRow(list: HTMLElement, issue: ClientIssue) {
+    const li = document.createElement('li');
     li.className = 'issues-item';
     li.setAttribute('role', 'listitem');
-    var msg = document.createElement('span');
+    const msg = document.createElement('span');
     msg.className = 'issues-item-msg';
+    const descId = issueDescIds.get(issue);
+    if (descId) msg.id = descId;
     msg.textContent = issue.message;
     li.appendChild(msg);
     if (resolveIssueTarget(issue)) {
-      var fix = document.createElement('button');
+      const fix = document.createElement('button');
       fix.type = 'button';
       fix.className = 'issues-fix';
       fix.textContent = 'Fix';
@@ -800,46 +924,50 @@ export function initInvoiceApp() {
     list.appendChild(li);
   }
 
-  function renderIssues(issues) {
-    var normalized = normalizeIssues(issues, lastErrors);
+  function renderIssues(issues: ClientIssue[]) {
+    const normalized = normalizeIssues(issues, lastErrors);
     lastIssues = normalized;
-    var box = $('#issues');
-    var groups = $('#issuesGroups');
-    var dock = $('#issuesDock');
-    var dockList = $('#issuesDockList');
-    var dockCount = $('#issuesDockCount');
+    issueDescIds = new Map(normalized.map(function (issue, index) {
+      return [issue, 'issue-msg-' + index];
+    }));
+    const box = $('#issues');
+    const groups = $('#issuesGroups');
+    const dock = $('#issuesDock');
+    const dockList = $('#issuesDockList');
+    const dockCount = $('#issuesDockCount');
     groups.innerHTML = '';
     dockList.innerHTML = '';
-    var bySection = {};
+    const bySection: Record<string, ClientIssue[]> = {};
     normalized.forEach(function (issue) {
-      var sec = issue.section || 'invoice';
+      const sec = issue.section || 'invoice';
       if (!bySection[sec]) bySection[sec] = [];
       bySection[sec].push(issue);
     });
     ISSUE_SECTION_ORDER.forEach(function (sec) {
-      var list = bySection[sec];
+      const list = bySection[sec];
       if (!list || !list.length) return;
-      var wrap = document.createElement('div');
+      const wrap = document.createElement('div');
       wrap.className = 'issues-group';
       wrap.setAttribute('role', 'group');
-      var title = document.createElement('p');
+      wrap.setAttribute('aria-label', ISSUE_SECTION_LABELS[sec] || sec);
+      const title = document.createElement('p');
       title.className = 'issues-group-title';
       title.textContent = ISSUE_SECTION_LABELS[sec] || sec;
       wrap.appendChild(title);
-      var ul = document.createElement('ul');
+      const ul = document.createElement('ul');
       ul.className = 'issues-group-list';
       list.forEach(function (issue) { appendIssueRow(ul, issue); });
       wrap.appendChild(ul);
       groups.appendChild(wrap);
     });
     normalized.slice(0, 8).forEach(function (issue) {
-      var row = document.createElement('div');
+      const row = document.createElement('div');
       row.className = 'issues-dock-item';
-      var text = document.createElement('span');
+      const text = document.createElement('span');
       text.textContent = issue.message;
       row.appendChild(text);
       if (resolveIssueTarget(issue)) {
-        var fix = document.createElement('button');
+        const fix = document.createElement('button');
         fix.type = 'button';
         fix.className = 'issues-fix';
         fix.textContent = 'Fix';
@@ -849,12 +977,12 @@ export function initInvoiceApp() {
       dockList.appendChild(row);
     });
     if (normalized.length > 8) {
-      var more = document.createElement('div');
+      const more = document.createElement('div');
       more.className = 'issues-dock-item';
       more.textContent = '…and ' + (normalized.length - 8) + ' more in the list above.';
       dockList.appendChild(more);
     }
-    var n = normalized.length;
+    const n = normalized.length;
     box.hidden = n === 0;
     dock.hidden = n === 0;
     if (dockCount) dockCount.textContent = n ? String(n) : '';
@@ -864,16 +992,22 @@ export function initInvoiceApp() {
     else statusEl.textContent = 'Up to date';
   }
 
-  function applyPreviewPayload(res) {
-    frame.srcdoc = res.html;
+  function applyPreviewPayload(res: {
+    errors?: string[];
+    issues?: ClientIssue[];
+    html?: string;
+    totals?: { subtotal?: string; tax?: string; grand_total?: string; balance_due?: string };
+  }) {
+    frame.srcdoc = res.html || '';
     lastErrors = res.errors || [];
     formRevisionAtPreview = formRevision;
-    $('#tSubtotal').textContent = res.totals.subtotal;
-    $('#tTax').textContent = res.totals.tax;
-    $('#tGrand').textContent = res.totals.grand_total;
-    $('#tBalance').textContent = res.totals.balance_due;
+    const totals = res.totals;
+    $('#tSubtotal').textContent = totals?.subtotal || '';
+    $('#tTax').textContent = totals?.tax || '';
+    $('#tGrand').textContent = totals?.grand_total || '';
+    $('#tBalance').textContent = totals?.balance_due || '';
     $('#tBalanceRow').hidden = !(parseFloat($('#amount_paid').value) > 0);
-    renderIssues(res.issues);
+    renderIssues(res.issues || []);
     return lastErrors;
   }
 
@@ -888,7 +1022,7 @@ export function initInvoiceApp() {
         issues: lastIssues.slice(),
       });
     }
-    clearTimeout(previewTimer);
+    if (previewTimer) window.clearTimeout(previewTimer);
     previewTimer = null;
     statusEl.textContent = 'Updating…';
     return runPreview().then(function (errors) {
@@ -898,7 +1032,7 @@ export function initInvoiceApp() {
   }
 
   function runPreview() {
-    var seq = ++previewSeq;
+    const seq = ++previewSeq;
     statusEl.textContent = 'Updating…';
     return fetch('/api/invoice/preview', { method: 'POST', body: new FormData(form) })
       .then(function (r) { return r.json(); })
@@ -908,66 +1042,71 @@ export function initInvoiceApp() {
         applyPreviewPayload(res);
         return lastErrors;
       })
-      .catch(function (e) {
-        if (seq === previewSeq) statusEl.textContent = e.message || 'Preview unavailable';
+      .catch(function (e: unknown) {
+        if (seq === previewSeq) statusEl.textContent = e instanceof Error ? e.message : 'Preview unavailable';
         return null;
       });
   }
 
   function schedulePreview() {
-    clearTimeout(previewTimer);
+    if (previewTimer) window.clearTimeout(previewTimer);
     statusEl.textContent = 'Updating…';
-    previewTimer = setTimeout(runPreview, 450);
+    previewTimer = window.setTimeout(runPreview, 450);
   }
 
-  function onFormInput(e) {
+  function fieldTarget(event: Event): Field | null {
+    return event.target instanceof HTMLElement ? event.target as Field : null;
+  }
+
+  function onFormInput(e: Event) {
     formRevision += 1;
-    if (e.target && e.target.classList) e.target.classList.remove('field-invalid');
+    fieldTarget(e)?.classList.remove('field-invalid');
     schedulePreview();
   }
 
   form.addEventListener('input', onFormInput);
   form.addEventListener('change', function (e) {
     formRevision += 1;
-    if (e.target && e.target.classList) e.target.classList.remove('field-invalid');
-    if (e.target.name === 'mode') onModeChange();
-    if (e.target.name === 'export_type') { fillEmptyRates(); applyVisibility(); }
-    if (e.target.id === 'tax_id_label' || e.target.id === 'tax_name') updateLabels();
-    if (e.target.id === 'currency') $$('.item-row', itemsBody).forEach(updateRowAmount);
+    const target = fieldTarget(e);
+    target?.classList.remove('field-invalid');
+    if (target?.name === 'mode') onModeChange();
+    if (target?.name === 'export_type') { fillEmptyRates(); applyVisibility(); }
+    if (target?.id === 'tax_id_label' || target?.id === 'tax_name') updateLabels();
+    if (target?.id === 'currency') $$('.item-row', itemsBody).forEach(updateRowAmount);
     schedulePreview();
   });
 
   /* ---------------- Profile (this device only) ---------------- */
 
-  var PROFILE_IDS = ['tax_name', 'tax_id_label', 'default_rate_custom', 'default_rate_gst', 'lut_arn', 'currency',
+  const PROFILE_IDS = ['tax_name', 'tax_id_label', 'default_rate_custom', 'default_rate_gst', 'lut_arn', 'currency',
     'payment_terms', 'seller_name', 'seller_tax_id', 'seller_tax_id_intl', 'seller_pan', 'seller_state',
     'seller_country', 'seller_address', 'seller_email', 'seller_phone', 'seller_website', 'bank_account_name',
     'bank_name', 'bank_account_number', 'bank_ifsc', 'bank_upi', 'bank_code', 'bank_branch', 'bank_swift',
     'bank_iban', 'bank_fps', 'terms'];
-  var PROFILE_RADIOS = ['mode', 'export_type', 'template'];
+  const PROFILE_RADIOS = ['mode', 'export_type', 'template'];
 
   function saveProfile() {
     if (!$('#rememberProfile').checked) return;
-    var p = { fields: {}, radios: {}, accent: $('#accent').value };
+    const p: SavedProfile = { fields: {}, radios: {}, accent: $('#accent').value };
     PROFILE_IDS.forEach(function (id) { p.fields[id] = $('#' + id).value; });
-    PROFILE_RADIOS.forEach(function (n) { p.radios[n] = form.querySelector('input[name="' + n + '"]:checked').value; });
-    var logo = $('#logo_data').value;
-    var sig = $('#signature_data').value;
+    PROFILE_RADIOS.forEach(function (n) { p.radios[n] = checkedValue(n); });
+    const logo = $('#logo_data').value;
+    const sig = $('#signature_data').value;
     if (logo.length < 1500000) p.logo = logo;
     if (sig.length < 1000000) p.signature = sig;
     try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); }
-    catch (e) { delete p.logo; delete p.signature; try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch (e2) {} }
+    catch { delete p.logo; delete p.signature; try { localStorage.setItem(PROFILE_KEY, JSON.stringify(p)); } catch {} }
   }
 
   function loadProfile() {
-    var p;
-    try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null'); } catch (e) { p = null; }
+    let p: SavedProfile | null;
+    try { p = JSON.parse(localStorage.getItem(PROFILE_KEY) || 'null') as SavedProfile | null; } catch { p = null; }
     if (!p) return false;
     Object.keys(p.radios || {}).forEach(function (n) {
-      var r = form.querySelector('input[name="' + n + '"][value="' + p.radios[n] + '"]');
-      if (r) r.checked = true;
+      const r = form.querySelector('input[name="' + n + '"][value="' + p.radios[n] + '"]');
+      if (r instanceof HTMLInputElement) r.checked = true;
     });
-    Object.keys(p.fields || {}).forEach(function (id) { var el = $('#' + id); if (el) el.value = p.fields[id]; });
+    Object.keys(p.fields || {}).forEach(function (id) { const el = $('#' + id); if (el) el.value = p.fields[id]; });
     if (p.accent) setAccent(p.accent);
     if (p.logo) setImage('logo', p.logo);
     if (p.signature) setImage('signature', p.signature);
@@ -976,21 +1115,22 @@ export function initInvoiceApp() {
   }
 
   $('#rememberProfile').addEventListener('change', function (e) {
-    if (!e.target.checked) { try { localStorage.removeItem(PROFILE_KEY); } catch (err) {} }
+    const box = e.target;
+    if (box instanceof HTMLInputElement && !box.checked) { try { localStorage.removeItem(PROFILE_KEY); } catch { /* storage can be blocked */ } }
   });
 
-  function nextInvoiceNumber(last) {
-    var m = /^(.*?)(\d+)(\D*)$/.exec(last || '');
+  function nextInvoiceNumber(last?: string) {
+    const m = /^(.*?)(\d+)(\D*)$/.exec(last || '');
     if (!m) return '';
-    var n = String(parseInt(m[2], 10) + 1);
+    const n = String(parseInt(m[2], 10) + 1);
     return m[1] + n.padStart(m[2].length, '0') + m[3];
   }
 
   /* ---------------- Download ---------------- */
 
-  var downloadStatusEl = $('#downloadStatus');
+  const downloadStatusEl = $('#downloadStatus');
 
-  function setDownloadStatus(message, tone) {
+  function setDownloadStatus(message: string, tone?: string) {
     if (!downloadStatusEl) return;
     if (!message) {
       downloadStatusEl.hidden = true;
@@ -1004,23 +1144,27 @@ export function initInvoiceApp() {
     if (tone) downloadStatusEl.classList.add(tone);
   }
 
-  function parsePdfErrorBody(text, contentType) {
-    var errors = [];
-    var issues = null;
+  function parsePdfErrorBody(text: string, contentType: string): { errors: string[]; issues: ClientIssue[] } {
+    let errors: string[] = [];
+    let issues: ClientIssue[] = [];
     if ((contentType || '').indexOf('application/json') !== -1) {
       try {
-        var data = JSON.parse(text);
+        const data = JSON.parse(text);
         if (data && Array.isArray(data.errors)) errors = data.errors;
-        if (data && Array.isArray(data.issues)) issues = data.issues;
-      } catch (e) {}
+        if (data && Array.isArray(data.issues)) {
+          issues = data.issues.filter((item: unknown): item is ClientIssue => {
+            return !!item && typeof item === 'object' && typeof (item as ClientIssue).message === 'string';
+          });
+        }
+      } catch {}
     }
     if (!errors.length && text) {
-      var liRe = /<li[^>]*>([^<]+)<\/li>/gi;
-      var m;
+      const liRe = /<li[^>]*>([^<]+)<\/li>/gi;
+      let m;
       while ((m = liRe.exec(text))) errors.push(m[1].trim());
     }
     if (!errors.length && text) {
-      var plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      const plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       if (plain) errors = [plain.slice(0, 240)];
     }
     return { errors: errors, issues: issues };
@@ -1030,14 +1174,14 @@ export function initInvoiceApp() {
     if (lastIssues.length) focusIssue(lastIssues[0]);
   }
 
-  function filenameFromDisposition(header, fallback) {
-    var match = /filename="([^"]+)"/.exec(header || '');
+  function filenameFromDisposition(header: string | null, fallback: string) {
+    const match = /filename="([^"]+)"/.exec(header || '');
     return (match && match[1]) || fallback || 'invoice.pdf';
   }
 
-  function savePdfFileAnchor(blob, name) {
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
+  function savePdfFileAnchor(blob: Blob, name: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
     a.href = url;
     a.download = name || 'invoice.pdf';
     a.rel = 'noopener';
@@ -1048,15 +1192,21 @@ export function initInvoiceApp() {
   }
 
   function savePdfViaIframe() {
-    var prevTarget = form.target;
+    const prevTarget = form.target;
     form.target = 'pdfDownloadFrame';
     form.submit();
     form.target = prevTarget || '';
   }
 
-  function savePdfBlob(blob, name) {
-    if (typeof window.showSaveFilePicker === 'function') {
-      return window.showSaveFilePicker({
+  function savePdfBlob(blob: Blob, name: string) {
+    const savePicker = (window as Window & {
+      showSaveFilePicker?: (options: {
+        suggestedName: string;
+        types: Array<{ description: string; accept: Record<string, string[]> }>;
+      }) => Promise<{ createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> }>;
+    }).showSaveFilePicker;
+    if (typeof savePicker === 'function') {
+      return savePicker({
         suggestedName: name,
         types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }],
       }).then(function (handle) {
@@ -1066,8 +1216,8 @@ export function initInvoiceApp() {
       }).then(function () {
         setDownloadStatus('PDF saved.', 'is-ok');
         return true;
-      }).catch(function (err) {
-        if (err && err.name === 'AbortError') return false;
+      }).catch(function (err: unknown) {
+        if (err instanceof DOMException && err.name === 'AbortError') return false;
         savePdfFileAnchor(blob, name);
         return true;
       });
@@ -1077,26 +1227,27 @@ export function initInvoiceApp() {
     return Promise.resolve(true);
   }
 
-  function fetchInvoicePdf() {
+  function fetchInvoicePdf(): Promise<{ ok: true; blob: Blob; name: string } | { ok: false; errors: string[]; issues: ClientIssue[] }> {
     return fetch('/api/invoice/pdf', {
       method: 'POST',
       headers: { Accept: 'application/pdf, application/json' },
       body: new FormData(form),
     }).then(function (r) {
-      var type = r.headers.get('Content-Type') || '';
+      const type = r.headers.get('Content-Type') || '';
       if (r.ok && type.indexOf('application/pdf') !== -1) {
-        var name = filenameFromDisposition(r.headers.get('Content-Disposition'), 'invoice.pdf');
+        const name = filenameFromDisposition(r.headers.get('Content-Disposition'), 'invoice.pdf');
         return r.blob().then(function (blob) { return { ok: true, blob: blob, name: name }; });
       }
       return r.text().then(function (text) {
-        var parsed = parsePdfErrorBody(text, type);
+        const parsed = parsePdfErrorBody(text, type);
         return { ok: false, errors: parsed.errors, issues: parsed.issues };
       });
     });
   }
 
-  $('#downloadBtn').addEventListener('click', function () {
-    var btn = this;
+  $('#downloadBtn').addEventListener('click', function (event) {
+    const btn = event.currentTarget;
+    if (!(btn instanceof HTMLButtonElement)) return;
     setDownloadStatus('');
     ensurePreviewForDownload().then(function (bundle) {
       if (bundle === null) {
@@ -1106,14 +1257,14 @@ export function initInvoiceApp() {
       if (bundle.errors.length) {
         lastErrors = bundle.errors;
         renderIssues(bundle.issues);
-        var n = bundle.errors.length;
+        const n = bundle.errors.length;
         setDownloadStatus(
           n === 1
             ? 'Fix 1 item below, then download again.'
             : 'Fix ' + n + ' items below, then download again.',
           'is-warn'
         );
-        var dock = $('#issuesDock');
+        const dock = $('#issuesDock');
         if (dock) dock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         focusFirstInvalidField();
         return;
@@ -1138,7 +1289,7 @@ export function initInvoiceApp() {
               return;
             }
             saveProfile();
-            try { localStorage.setItem(LAST_NO_KEY, $('#invoice_number').value.trim()); } catch (e) {}
+            try { localStorage.setItem(LAST_NO_KEY, $('#invoice_number').value.trim()); } catch {}
             if (!downloadStatusEl || downloadStatusEl.classList.contains('is-warn')) {
               setDownloadStatus('PDF ready — check your downloads folder.', 'is-ok');
             }
@@ -1146,7 +1297,7 @@ export function initInvoiceApp() {
             savePdfViaIframe();
             setDownloadStatus('PDF is being prepared in the background. Check your downloads folder.', 'is-ok');
             saveProfile();
-            try { localStorage.setItem(LAST_NO_KEY, $('#invoice_number').value.trim()); } catch (e) {}
+            try { localStorage.setItem(LAST_NO_KEY, $('#invoice_number').value.trim()); } catch {}
           });
         })
         .catch(function () {
@@ -1167,7 +1318,7 @@ export function initInvoiceApp() {
 
   /* ---------------- Samples & reset ---------------- */
 
-  var SAMPLES = {
+  const SAMPLES: Record<string, SamplePreset> = {
     no_tax: {
       fields: {
         seller_name: 'Harbour Lane Trading Ltd', seller_tax_id_intl: '71234567', seller_country: 'Hong Kong',
@@ -1235,17 +1386,17 @@ export function initInvoiceApp() {
   };
 
   $('#sampleBtn').addEventListener('click', function () {
-    var m = mode();
-    var s = SAMPLES[m];
-    var modeSettings = ['tax_name', 'tax_id_label', 'default_rate_custom', 'seller_country'];
+    const m = mode();
+    const s = SAMPLES[m];
+    const modeSettings = ['tax_name', 'tax_id_label', 'default_rate_custom', 'seller_country'];
     Object.keys(SAMPLES).forEach(function (k) {
       Object.keys(SAMPLES[k].fields).forEach(function (id) {
-        var el = $('#' + id);
+        const el = $('#' + id);
         if (el && !(id in s.fields) && modeSettings.indexOf(id) === -1) el.value = '';
       });
     });
-    Object.keys(s.fields).forEach(function (id) { var el = $('#' + id); if (el) el.value = s.fields[id]; });
-    $('#currency').value = s.currency || (m === 'in_export' ? 'USD' : MODE_DEFAULTS[m].currency);
+    Object.keys(s.fields).forEach(function (id) { const el = $('#' + id); if (el) el.value = s.fields[id] || ''; });
+    $('#currency').value = s.currency || (m === 'in_export' ? 'USD' : MODE_DEFAULTS[m].currency || 'USD');
     if (!$('#invoice_number').value) $('#invoice_number').value = 'INV-' + new Date().getFullYear() + '-001';
     posAuto = true;
     setRows(s.items);
@@ -1261,10 +1412,12 @@ export function initInvoiceApp() {
 
   $('#clearBtn').addEventListener('click', function () {
     if (!confirm('Clear all fields? Your saved business profile stays on this device.')) return;
-    var keep = { mode: mode(), template: form.querySelector('input[name="template"]:checked').value, accent: $('#accent').value };
+    const keep = { mode: mode(), template: checkedValue('template'), accent: $('#accent').value };
     form.reset();
-    form.querySelector('input[name="mode"][value="' + keep.mode + '"]').checked = true;
-    form.querySelector('input[name="template"][value="' + keep.template + '"]').checked = true;
+    const keptMode = form.querySelector('input[name="mode"][value="' + keep.mode + '"]');
+    const keptTemplate = form.querySelector('input[name="template"][value="' + keep.template + '"]');
+    if (keptMode instanceof HTMLInputElement) keptMode.checked = true;
+    if (keptTemplate instanceof HTMLInputElement) keptTemplate.checked = true;
     setAccent(keep.accent);
     setImage('logo', '');
     setImage('signature', '');
@@ -1282,10 +1435,10 @@ export function initInvoiceApp() {
 
   /* ---------------- Init ---------------- */
 
-  var hadProfile = loadProfile();
+  const hadProfile = loadProfile();
   setAccent($('#accent').value);
-  var lastNo = null;
-  try { lastNo = localStorage.getItem(LAST_NO_KEY); } catch (e) {}
+  let lastNo = null;
+  try { lastNo = localStorage.getItem(LAST_NO_KEY); } catch {}
   if (lastNo) {
     $('#invoice_number').value = nextInvoiceNumber(lastNo);
   }

@@ -1,9 +1,9 @@
 <?php
 /**
- * Testmail.app credentials — same backend as the old SofftSolution temp mail tool.
- * Fill these, or set TESTMAIL_APIKEY / TESTMAIL_NAMESPACE in the environment.
+ * Legacy temp-mail config. The live app reads TESTMAIL_APIKEY and TESTMAIL_NAMESPACE
+ * from the server environment. Do not put key values in this file.
  */
 return [
-    'apikey'    => getenv('TESTMAIL_APIKEY') ?: '83ed6aa4-147d-4fc0-8914-f997b3d793e2',
-    'namespace' => getenv('TESTMAIL_NAMESPACE') ?: 'fi3jx',
+    'apikey'    => getenv('TESTMAIL_APIKEY') ?: '',
+    'namespace' => getenv('TESTMAIL_NAMESPACE') ?: '',
 ];

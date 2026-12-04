@@ -1,5 +1,5 @@
 import QrGeneratorApp from "@/components/tools/QrGenerator/QrGeneratorApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolsCrumb, webAppAtPath } from "@/components/seo/JsonLd";
 import ToolGuide from "@/components/seo/ToolGuide";
 import { qrLandingMeta } from "@/lib/qr/landing-meta";
 import { qrFaq, qrSections } from "@/lib/qr/tool-content";
@@ -13,7 +13,9 @@ export const metadata = pageMetadata({
   path: meta.path,
 });
 
-const appLd = toolApp("qr-code-generator", {
+const appLd = webAppAtPath({
+  name: meta.h1,
+  path: meta.path,
   description: meta.description,
   category: "UtilitiesApplication",
   features: ["UPI payment QR for shops", "Browser-only", "PNG and printable sign"],
@@ -22,7 +24,7 @@ const appLd = toolApp("qr-code-generator", {
 export default function UpiQrPage() {
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}${meta.path}`, qrFaq))} />
+      <JsonLd data={graph(toolsCrumb(meta.h1, meta.path), appLd, faqPage(`${SITE_URL}${meta.path}`, qrFaq))} />
       <QrGeneratorApp
         headerTitle={meta.h1}
         headerLead={meta.lead}

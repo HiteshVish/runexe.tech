@@ -4,6 +4,7 @@ import PublishButton from "@/components/admin/PublishButton";
 import BlogArticleSections from "@/components/blog/BlogArticleSections";
 import SiteChrome from "@/components/site/SiteChrome";
 import SiteFooter from "@/components/site/SiteFooter";
+import { requireAdminPage } from "@/lib/blog/admin-page-guard";
 import { getPostAdmin } from "@/lib/blog/posts";
 import { SITE_URL } from "@/lib/seo/site";
 import "@/styles/blog.css";
@@ -12,6 +13,7 @@ type Props = { params: Promise<{ slug: string }> };
 
 /** Saved post rendered like the public article page (header, body, footer) for review before publish. */
 export default async function AdminPreviewPage({ params }: Props) {
+  await requireAdminPage();
   const { slug } = await params;
   const post = await getPostAdmin(slug);
   if (!post) notFound();

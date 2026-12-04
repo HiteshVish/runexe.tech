@@ -42,14 +42,15 @@ export interface GstLookupError {
 
 export type GstLookupResult = GstLookupSuccess | GstLookupError;
 
-function dotGet(data: any, path: string): any {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function dotGet(data: unknown, path: string): unknown {
   if (!path) return null;
-  const keys = path.split('.');
-  let current = data;
-  for (const key of keys) {
-    if (current == null || typeof current !== 'object' || !(key in current)) {
-      return null;
-    }
+  let current: unknown = data;
+  for (const key of path.split('.')) {
+    if (!isRecord(current) || !(key in current)) return null;
     current = current[key];
   }
   return current;
@@ -82,7 +83,8 @@ function formatGstAddress(addr: unknown): { address: string; short: string } {
     return { address: '', short: '' };
   }
 
-  const a = addr as Record<string, any>;
+  if (!isRecord(addr)) return { address: '', short: '' };
+  const a = addr;
   const f = (...keys: string[]): string => {
     for (const key of keys) {
       const value = cleanText(a[key]);
@@ -230,7 +232,7 @@ export async function lookupGst(gstin: string): Promise<GstLookupResult> {
     };
 
     return { ok: true, cached: false, data };
-  } catch (error) {
+  } catch {
     return {
       ok: false,
       message: 'The GST lookup service is not responding. Please try again later.',

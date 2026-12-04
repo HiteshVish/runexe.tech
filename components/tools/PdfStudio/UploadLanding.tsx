@@ -75,11 +75,6 @@ export default function UploadLanding({ title, lead, mode }: Props) {
 
         <div
           className={`ps-drop${over ? " is-over" : ""}`}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") inputRef.current?.click();
-          }}
           onDragOver={(e) => {
             e.preventDefault();
             setOver(true);

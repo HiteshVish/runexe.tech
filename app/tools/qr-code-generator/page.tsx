@@ -1,5 +1,5 @@
 import QrGeneratorApp from "@/components/tools/QrGenerator/QrGeneratorApp";
-import JsonLd, { faqPage, graph, toolApp } from "@/components/seo/JsonLd";
+import JsonLd, { faqPage, graph, toolApp, toolsCrumb } from "@/components/seo/JsonLd";
 import ToolGuide from "@/components/seo/ToolGuide";
 import { QR_DESCRIPTION, qrFaq, qrSections } from "@/lib/qr/tool-content";
 import { SITE_URL, pageMetadata } from "@/lib/seo/site";
@@ -24,7 +24,7 @@ const appLd = toolApp("qr-code-generator", {
 export default function QrCodeGeneratorPage() {
   return (
     <>
-      <JsonLd data={graph(appLd, faqPage(`${SITE_URL}/tools/qr-code-generator`, qrFaq))} />
+      <JsonLd data={graph(toolsCrumb("QR Code Generator", "/tools/qr-code-generator"), appLd, faqPage(`${SITE_URL}/tools/qr-code-generator`, qrFaq))} />
       <QrGeneratorApp />
       <ToolGuide
         tool="qr-code-generator"

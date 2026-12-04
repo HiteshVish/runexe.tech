@@ -96,6 +96,9 @@ export default function Workspace() {
         />
         <PageSidebar open={ui.leftOpen} />
         <div className="ps-canvas-wrap">
+          <p className="sr-only">
+            Page annotations are drawn with a pointer. Choose a tool from the toolbar, then edit the selected object in the properties panel.
+          </p>
           <div className="ps-pages">
             {(session.viewMode === "single"
               ? session.currentPageId

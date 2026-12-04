@@ -1,14 +1,27 @@
 import { NextResponse } from "next/server";
+import { isSameOriginAdminRequest } from "@/lib/blog/admin-guard";
 import {
   SESSION_COOKIE,
+  adminAuthConfigError,
   createSessionToken,
   sessionCookieOptions,
   verifyAdminCredentials,
 } from "@/lib/blog/admin-auth";
-import { ensureAdminUsersSeeded } from "@/lib/blog/admin-users";
 import { getBlogDb, persistDbAndSync } from "@/lib/blog/db";
+import { clientIpFromRequest, loginAttemptStatus, noteLoginFailure, noteLoginSuccess } from "@/lib/blog/login-rate-limit";
+
+const GENERIC_AUTH_ERROR = "Invalid credentials";
 
 export async function POST(request: Request) {
+  if (!isSameOriginAdminRequest(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const configError = adminAuthConfigError();
+  if (configError) {
+    return NextResponse.json({ error: configError }, { status: 503 });
+  }
+
   let body: { email?: string; password?: string };
   try {
     body = await request.json();
@@ -24,27 +37,40 @@ export async function POST(request: Request) {
 
   try {
     const db = await getBlogDb();
-    if (ensureAdminUsersSeeded(db)) await persistDbAndSync(db);
+    const ip = clientIpFromRequest(request);
+    const status = await loginAttemptStatus(db, ip);
+    if (!status.configured) {
+      return NextResponse.json({ error: "Admin login is temporarily unavailable." }, { status: 503 });
+    }
+    if (!status.allowed) {
+      return NextResponse.json(
+        { error: "Too many login attempts. Try again later.", retryAfterSec: status.retryAfterSec },
+        { status: 429, headers: { "Retry-After": String(status.retryAfterSec) } },
+      );
+    }
 
     const result = await verifyAdminCredentials(email, password);
     if (!result.ok) {
-      return NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
+      const failure = await noteLoginFailure(await getBlogDb(), ip);
+      await persistDbAndSync(await getBlogDb());
+      if (!failure.configured) {
+        return NextResponse.json({ error: "Admin login is temporarily unavailable." }, { status: 503 });
+      }
+      return NextResponse.json({ error: GENERIC_AUTH_ERROR }, { status: 401 });
     }
 
+    await noteLoginSuccess(await getBlogDb(), ip);
+    await persistDbAndSync(await getBlogDb());
+
     const token = createSessionToken(result.email);
+    if (!token) {
+      return NextResponse.json({ error: "Admin login is not configured." }, { status: 503 });
+    }
     const res = NextResponse.json({ ok: true, email: result.email, name: result.name });
     res.cookies.set(SESSION_COOKIE, token, sessionCookieOptions());
     return res;
   } catch (err) {
-    console.error("[blog-admin] login failed", err);
-    return NextResponse.json(
-      {
-        error:
-          err instanceof Error
-            ? err.message
-            : "Admin login failed on the server. Check that data/blog.db is available and writable.",
-      },
-      { status: 503 },
-    );
+    console.error("[blog-admin] login failed", err instanceof Error ? err.name : "error");
+    return NextResponse.json({ error: "Admin login failed. Try again later." }, { status: 503 });
   }
 }
