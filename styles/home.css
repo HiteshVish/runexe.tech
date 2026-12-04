@@ -294,6 +294,11 @@ html[data-theme="dark"] #hero{
 .hero-title .cr{
   color:var(--crimson);font-style:italic;font-weight:700;letter-spacing:-.03em;
 }
+.hero-v2{
+  display:inline-block;margin-left:.16em;
+  color:var(--crimson);font-style:normal;font-weight:800;
+  font-size:.42em;letter-spacing:.06em;vertical-align:.62em;
+}
 .hero-caret{
   display:inline-block;width:.42em;height:.72em;margin-left:.08em;
   background:var(--crimson);vertical-align:-.02em;transform:translateY(.04em);
