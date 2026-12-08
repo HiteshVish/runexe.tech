@@ -143,11 +143,15 @@ describe("production store", () => {
     assert.equal(next.configured && next.decision.allowed && next.decision.bucket.count, 1);
   });
 
-  it("refuses production traffic when D1 is not configured", async () => {
+  it("counts in memory on Vercel when D1 is not configured", async () => {
     process.env.VERCEL = "1";
     delete process.env.CF_D1_DATABASE_ID;
+    delete process.env.CF_ACCOUNT_ID;
+    delete process.env.CF_API_TOKEN;
+    resetMemoryRateLimitsForTests();
     const result = await consumeRateLimit({ scope: "unit", subject: "203.0.113.9", limit: 10, windowMs: 60_000 });
-    assert.equal(result.configured, false);
+    assert.equal(result.configured, true);
+    assert.equal(result.configured && result.decision.bucket.count, 1);
   });
 
   it("fails closed when D1 is configured but the query cannot be made", async () => {

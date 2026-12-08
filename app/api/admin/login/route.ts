@@ -8,9 +8,19 @@ import {
   verifyAdminCredentials,
 } from "@/lib/blog/admin-auth";
 import { getBlogDb, persistDbAndSync } from "@/lib/blog/db";
+import { StorageError } from "@/lib/blog/storage-error";
 import { clientIpFromRequest, loginAttemptStatus, noteLoginFailure, noteLoginSuccess } from "@/lib/blog/login-rate-limit";
 
 const GENERIC_AUTH_ERROR = "Invalid credentials";
+
+async function persistLoginBestEffort(): Promise<void> {
+  try {
+    await persistDbAndSync(await getBlogDb());
+  } catch (err) {
+    if (!(err instanceof StorageError)) throw err;
+    console.error("[blog-admin] Login was not written to blog storage.");
+  }
+}
 
 export async function POST(request: Request) {
   if (!isSameOriginAdminRequest(request)) {
@@ -52,7 +62,7 @@ export async function POST(request: Request) {
     const result = await verifyAdminCredentials(email, password);
     if (!result.ok) {
       const failure = await noteLoginFailure(await getBlogDb(), ip);
-      await persistDbAndSync(await getBlogDb());
+      await persistLoginBestEffort();
       if (!failure.configured) {
         return NextResponse.json({ error: "Admin login is temporarily unavailable." }, { status: 503 });
       }
@@ -60,7 +70,7 @@ export async function POST(request: Request) {
     }
 
     await noteLoginSuccess(await getBlogDb(), ip);
-    await persistDbAndSync(await getBlogDb());
+    await persistLoginBestEffort();
 
     const token = createSessionToken(result.email);
     if (!token) {

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import EditPostClientFallback from "@/components/admin/EditPostClientFallback";
+import KeepDraftLocal from "@/components/admin/KeepDraftLocal";
 import PostForm from "@/components/admin/PostForm";
 import { requireAdminPage } from "@/lib/blog/admin-page-guard";
 import { getPostAdmin } from "@/lib/blog/posts";
@@ -18,7 +19,12 @@ export default async function AdminEditPostPage({ params, searchParams }: Props)
   // On Vercel, generate may finish on another instance before remote DB sync is visible.
   // Fall back to the browser handoff instead of a hard 404.
   if (!post) {
-    return <EditPostClientFallback slug={slug} generated={generated} />;
+    return (
+      <>
+        <KeepDraftLocal slug={slug} />
+        <EditPostClientFallback slug={slug} generated={generated} />
+      </>
+    );
   }
 
   const isDraft = post.status === "draft";
@@ -75,6 +81,7 @@ export default async function AdminEditPostPage({ params, searchParams }: Props)
         </p>
       ) : null}
 
+      <KeepDraftLocal slug={slug} post={post} />
       <PostForm initial={post} mode="edit" originalSlug={slug} />
     </>
   );

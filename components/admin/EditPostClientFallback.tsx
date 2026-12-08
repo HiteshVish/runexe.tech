@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import PostForm from "@/components/admin/PostForm";
-import { draftHandoffKey } from "@/lib/blog/draft-handoff";
+import { readDraftHandoff } from "@/lib/blog/draft-handoff";
 import type { BlogPost } from "@/lib/blog/types";
 
 type Props = {
@@ -16,16 +16,7 @@ export default function EditPostClientFallback({ slug, generated }: Props) {
   const [post, setPost] = useState<BlogPost | null | undefined>(undefined);
 
   useEffect(() => {
-    try {
-      const raw = sessionStorage.getItem(draftHandoffKey(slug));
-      if (!raw) {
-        setPost(null);
-        return;
-      }
-      setPost(JSON.parse(raw) as BlogPost);
-    } catch {
-      setPost(null);
-    }
+    setPost(readDraftHandoff(slug));
   }, [slug]);
 
   if (post === undefined) {

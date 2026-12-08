@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { resolveAdminSessionSecret } from "@/lib/blog/admin-defaults";
 import { authenticateAdminUser } from "@/lib/blog/admin-users";
 import { getBlogDb, persistDbAndSync } from "@/lib/blog/db";
+import { StorageError } from "@/lib/blog/storage-error";
 
 export { SESSION_COOKIE } from "@/lib/blog/admin-session";
 
@@ -87,7 +88,12 @@ export async function verifyAdminCredentials(
 ): Promise<{ ok: true; email: string; name: string } | { ok: false }> {
   const db = await getBlogDb();
   const user = authenticateAdminUser(db, email, password);
-  await persistDbAndSync(db);
+  try {
+    await persistDbAndSync(db);
+  } catch (err) {
+    if (!(err instanceof StorageError)) throw err;
+    console.error("[blog-admin] Login was not written to blog storage.");
+  }
   if (!user) return { ok: false };
   return { ok: true, email: user.email, name: user.name };
 }

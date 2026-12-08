@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { draftHandoffKey } from "@/lib/blog/draft-handoff";
+import { saveDraftCoverHandoff, saveDraftHandoff } from "@/lib/blog/draft-handoff";
 import type { BlogPost } from "@/lib/blog/types";
 
 const STAGES = [
@@ -27,7 +27,23 @@ type GenerateResponse = {
   code?: string;
   canRetryWithoutResearch?: boolean;
   closestDuplicate?: { title: string; similarity: number } | null;
+  coverDataUrl?: string;
 };
+
+async function rememberCover(slug: string, cover: string): Promise<void> {
+  if (!cover.startsWith("/media/blog/")) return;
+  const response = await fetch(cover);
+  if (!response.ok) return;
+  const blob = await response.blob();
+  if (blob.size > 1_500_000) return;
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ""));
+    reader.onerror = () => reject(reader.error ?? new Error("cover read failed"));
+    reader.readAsDataURL(blob);
+  });
+  if (dataUrl.startsWith("data:image/")) saveDraftCoverHandoff(slug, dataUrl);
+}
 
 /** Asks the server to run the research-first editorial pipeline and open the draft. */
 export default function GenerateWithAi() {
@@ -89,7 +105,9 @@ export default function GenerateWithAi() {
       setStageIdx(STAGES.length - 1);
       if (data.post) {
         try {
-          sessionStorage.setItem(draftHandoffKey(data.slug), JSON.stringify(data.post));
+          if (data.coverDataUrl) saveDraftCoverHandoff(data.slug, data.coverDataUrl);
+          else await rememberCover(data.slug, data.post.cover);
+          saveDraftHandoff(data.post);
         } catch {
           // Quota / private mode — remote DB sync is the backup.
         }

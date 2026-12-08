@@ -5,12 +5,13 @@ import { d1Configured, d1Query } from "@/lib/security/d1";
 /**
  * Fixed-window counters.
  *
- * Production (Vercel or Lambda) uses Cloudflare D1. A single UPSERT is atomic,
+ * Cloudflare D1 is used when CF_D1_DATABASE_ID is set. A single UPSERT is atomic,
  * which Cloudflare KV is not: KV read-modify-write loses increments and can
  * take a minute to be visible in another region.
  *
- * Local development uses an in-memory counter. That path is refused in
- * production so a missing database never turns into an unlimited API.
+ * When that database is not configured, the counter stays in memory for this
+ * process, including on Vercel. Each instance counts separately. A configured
+ * database that cannot be queried still refuses the request.
  */
 
 const SCHEMA = `CREATE TABLE IF NOT EXISTS rate_buckets (
@@ -59,7 +60,6 @@ export function isProductionRuntime(): boolean {
 
 export function rateLimitBackend(): "d1" | "memory" | "unavailable" {
   if (d1Configured()) return "d1";
-  if (isProductionRuntime()) return "unavailable";
   return "memory";
 }
 

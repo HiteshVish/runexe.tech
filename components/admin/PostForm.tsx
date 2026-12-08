@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { saveDraftHandoff } from "@/lib/blog/draft-handoff";
 import { useState } from "react";
 import CoverTools from "@/components/admin/CoverTools";
 import PostMetaFields from "@/components/admin/PostMetaFields";
@@ -44,6 +45,11 @@ export default function PostForm({ initial, mode, originalSlug }: Props) {
         setErrors(data.errors ?? [data.error ?? "Save failed"]);
         window.scrollTo({ top: 0, behavior: "smooth" });
         return;
+      }
+      try {
+        saveDraftHandoff({ ...post, status });
+      } catch {
+        // The server copy is the backup when this browser cannot store the draft.
       }
       router.push("/admin");
       router.refresh();

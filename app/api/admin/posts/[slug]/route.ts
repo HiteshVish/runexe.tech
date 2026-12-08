@@ -53,9 +53,6 @@ export async function PUT(request: Request, context: Ctx) {
   try {
     const db = await getBlogDb();
     existing = queryPostBySlug(db, urlSlug);
-    if (!existing) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
 
     if (parsed.post.slug !== urlSlug && queryPostBySlug(db, parsed.post.slug)) {
       return NextResponse.json({ error: "A post with this slug already exists" }, { status: 409 });

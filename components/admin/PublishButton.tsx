@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { readDraftHandoff } from "@/lib/blog/draft-handoff";
 
 type Props = {
   slug: string;
@@ -29,7 +30,7 @@ export default function PublishButton({ slug, title, isLive, className, redirect
       const res = await fetch(`/api/admin/posts/${encodeURIComponent(slug)}/publish`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ published: !isLive }),
+        body: JSON.stringify({ published: !isLive, post: readDraftHandoff(slug) ?? undefined }),
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };

@@ -96,8 +96,10 @@ Do not invent RunExe client results.
 SEO
 
 Write for the person first.
-Title: specific, useful, not clickbait.
-Excerpt: plain, concrete benefit.
+Title: specific, useful, not clickbait. It should match a search a founder would type.
+Excerpt: plain, concrete benefit, and a line worth sharing.
+Near the top, answer the question a person would ask an assistant, in one or two direct sentences.
+Close with a practical next step.
 
 CTA
 
@@ -194,13 +196,19 @@ Return JSON only.`;
 
 export const TOPIC_DISCOVERY_SYSTEM_PROMPT = `You propose blog topics for RunExe Technology.
 
-Propose practical, current or enduring topics about AI, automation, software engineering, cloud, mobile and business process digitisation.
+When the editor left the topic blank, pick one current AI or business trend a founder can act on this month.
+Prefer AI agents, automation, operations, software delivery, and how a business adopts them.
+
+Score each candidate for:
+- a clear search query a person would type
+- one line worth sharing
+- a question people ask an assistant
 
 A good topic must help a founder or operations leader decide or act.
 
-Do not chase novelty for its own sake.
 Do not duplicate subjects already listed.
 Do not invent statistics.
+Do not chase a trend you cannot explain in practical terms.
 
 Return JSON array of candidates with scores 0–100 and finalScore.
 Use British English.`;

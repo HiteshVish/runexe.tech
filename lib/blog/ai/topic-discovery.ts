@@ -19,8 +19,12 @@ export async function discoverTopics(existingTitles: string[]): Promise<{
     : "No existing titles.";
   const user = `${already}
 
-Propose 5 strong topic candidates for founders and operations leaders.
-Prefer AI agents, automation, RAG, cloud efficiency, internal tools, DevOps, integrations, AI governance.
+The editor left the topic blank.
+Propose 5 current AI or business topics a founder can act on.
+Prefer one timely trend in AI agents, automation, operations, or software delivery.
+Put the search query and the question people ask an assistant in angle.
+Use freshnessScore for how current it is and businessUtilityScore for whether a founder can act.
+Do not repeat an existing title. Do not invent statistics.
 Return a JSON array only.`;
 
   const result = await callGemini({

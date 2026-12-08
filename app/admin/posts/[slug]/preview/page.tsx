@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import PreviewClientFallback from "@/components/admin/PreviewClientFallback";
 import PublishButton from "@/components/admin/PublishButton";
 import BlogArticleSections from "@/components/blog/BlogArticleSections";
 import SiteChrome from "@/components/site/SiteChrome";
 import SiteFooter from "@/components/site/SiteFooter";
 import { requireAdminPage } from "@/lib/blog/admin-page-guard";
-import { getPostAdmin } from "@/lib/blog/posts";
+import { getPostAdmin, getPosts } from "@/lib/blog/posts";
 import { SITE_URL } from "@/lib/seo/site";
 import "@/styles/blog.css";
 
@@ -16,7 +16,11 @@ export default async function AdminPreviewPage({ params }: Props) {
   await requireAdminPage();
   const { slug } = await params;
   const post = await getPostAdmin(slug);
-  if (!post) notFound();
+  // The draft may exist only in the browser that generated it.
+  if (!post) {
+    const related = (await getPosts()).slice(0, 3);
+    return <PreviewClientFallback slug={slug} related={related} />;
+  }
   const isLive = post.status !== "draft";
   const url = `${SITE_URL}/blog/${post.slug}`;
 

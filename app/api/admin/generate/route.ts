@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/blog/admin-guard";
 import { AiError, aiConfigError } from "@/lib/blog/ai/provider";
 import { runEditorialPipeline } from "@/lib/blog/ai/orchestrator";
 import { upsertPost, withBlogMutation } from "@/lib/blog/db";
+import { StorageError } from "@/lib/blog/storage-error";
 import type { BlogPost } from "@/lib/blog/types";
 import { e2eMocksEnabled } from "@/lib/e2e/mode";
 import { logError, errorName, errorText } from "@/lib/log/log";
@@ -13,6 +14,9 @@ export const maxDuration = 300;
 const MAX_TOPIC_LENGTH = 300;
 
 function failurePayload(err: unknown, fallback: string) {
+  if (err instanceof StorageError) {
+    return { error: err.message, code: "STORAGE", canRetryWithoutResearch: false };
+  }
   if (err instanceof AiError) {
     return {
       error: err.message,
@@ -134,12 +138,13 @@ export async function POST(request: Request) {
         closestDuplicate: result.closestDuplicate,
         models: result.models,
         image: result.image,
+        coverDataUrl: result.coverDataUrl,
       },
       { status: 201 },
     );
   } catch (err) {
     const payload = failurePayload(err, "The article could not be generated. Try again.");
-    const status = payload.code === "RATE_LIMIT" ? 429 : payload.code === "CONFIG" ? 503 : 502;
+    const status = payload.code === "RATE_LIMIT" ? 429 : payload.code === "CONFIG" || payload.code === "STORAGE" ? 503 : 502;
     return NextResponse.json(payload, { status });
   }
 }

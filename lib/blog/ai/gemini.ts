@@ -4,6 +4,14 @@ import { AiError, postJsonWithRetry, redactSecrets, resolveModel } from "@/lib/b
 
 const TIMEOUT_MS = 60_000;
 const RESEARCH_TIMEOUT_MS = 90_000;
+/** Used when the configured model answers 503/429. Same API key, a less busy model. */
+const FALLBACK_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
+const BUSY_MODEL = new Set([404, 429, 500, 502, 503, 504]);
+
+export function geminiModelCandidates(primary: string): string[] {
+  const models = [primary, ...FALLBACK_MODELS];
+  return models.filter((model, index) => model.length > 0 && models.indexOf(model) === index);
+}
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -88,62 +96,75 @@ export async function callGemini(opts: GeminiCallOptions): Promise<GeminiCallRes
     generationConfig,
   };
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const timeout = opts.timeoutMs ?? (wantGrounding ? RESEARCH_TIMEOUT_MS : TIMEOUT_MS);
+  const models = geminiModelCandidates(model);
 
   let groundingAttempted = false;
   let groundingUsed = false;
   let res: Response;
   let data: unknown;
 
-  if (wantGrounding) {
-    groundingAttempted = true;
-    const groundedBody = { ...baseBody, tools: [{ google_search: {} }] };
-    // Single attempt: Search grounding often 429s; fall back immediately instead of burning quota.
-    ({ res, data } = await generateOnce(url, key, groundedBody, timeout, 1));
+  let lastMessage = "Gemini rejected the request.";
+  let lastStatus = 503;
+
+  for (let index = 0; index < models.length; index++) {
+    const candidate = models[index];
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(candidate)}:generateContent`;
+    const isLast = index === models.length - 1;
+
+    if (wantGrounding && index === 0) {
+      groundingAttempted = true;
+      const groundedBody = { ...baseBody, tools: [{ google_search: {} }] };
+      // Single attempt: Search grounding often 429s; fall back immediately instead of burning quota.
+      ({ res, data } = await generateOnce(url, key, groundedBody, timeout, 1));
+      if (res.ok) {
+        const extracted = extractText(data);
+        if (extracted.text) {
+          return {
+            text: extracted.text,
+            model: candidate,
+            groundingUsed: extracted.groundingUsed || true,
+            usage: isObject(data) ? data.usageMetadata : undefined,
+            raw: data,
+          };
+        }
+      }
+      // Any grounding failure (429 quota, 400 tool unsupported, empty) → continue without tools.
+      groundingUsed = false;
+    }
+
+    ({ res, data } = await generateOnce(url, key, baseBody, opts.timeoutMs ?? TIMEOUT_MS, isLast ? 2 : 1));
+
     if (res.ok) {
       const extracted = extractText(data);
-      if (extracted.text) {
-        return {
-          text: extracted.text,
-          model,
-          groundingUsed: extracted.groundingUsed || true,
-          usage: isObject(data) ? data.usageMetadata : undefined,
-          raw: data,
-        };
+      if (!extracted.text) {
+        if (!isLast) continue;
+        throw new AiError(`Gemini returned no content${extracted.finishReason ? ` (${extracted.finishReason})` : ""}. Try again.`, {
+          code: "EMPTY",
+        });
       }
+      return {
+        text: extracted.text,
+        model: candidate,
+        groundingUsed,
+        usage: isObject(data) ? data.usageMetadata : undefined,
+        raw: data,
+      };
     }
-    // Any grounding failure (429 quota, 400 tool unsupported, empty) → continue without tools.
-    groundingUsed = false;
+
+    lastStatus = res.status;
+    lastMessage = errorMessage(data, res.status);
+    if (!BUSY_MODEL.has(res.status) || isLast) break;
+    console.error("[blog-ai] Gemini model busy, trying the next model", candidate, res.status);
   }
 
-  ({ res, data } = await generateOnce(url, key, baseBody, opts.timeoutMs ?? TIMEOUT_MS, 3));
-
-  if (!res.ok) {
-    const msg = errorMessage(data, res.status);
-    const code = res.status === 429 ? "RATE_LIMIT" : res.status === 401 || res.status === 403 ? "AUTH" : "AI_ERROR";
-    throw new AiError(
-      groundingAttempted
-        ? `${msg} Live web research was skipped after Search grounding failed.`
-        : msg,
-      { code },
-    );
-  }
-
-  const extracted = extractText(data);
-  if (!extracted.text) {
-    throw new AiError(`Gemini returned no content${extracted.finishReason ? ` (${extracted.finishReason})` : ""}. Try again.`, {
-      code: "EMPTY",
-    });
-  }
-
-  return {
-    text: extracted.text,
-    model,
-    groundingUsed,
-    usage: isObject(data) ? data.usageMetadata : undefined,
-    raw: data,
-  };
+  const code = lastStatus === 429 ? "RATE_LIMIT" : lastStatus === 401 || lastStatus === 403 ? "AUTH" : "AI_ERROR";
+  throw new AiError(
+    groundingAttempted
+      ? `${lastMessage} Live web research was skipped after Search grounding failed.`
+      : lastMessage,
+    { code },
+  );
 }
 
 export function parseJsonFromModel(text: string): unknown {

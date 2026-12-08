@@ -58,6 +58,8 @@ export type GenerateOutput = {
   closestDuplicate?: { slug: string; title: string; similarity: number } | null;
   models?: { research?: string; writer?: string; editor?: string; image?: string };
   image?: { width?: number; height?: number };
+  /** Same cover bytes, so a new browser tab can show the hero without the server file. */
+  coverDataUrl?: string;
 };
 
 /** Full research → write → fact-check → visuals pipeline. Always saves a draft when article text succeeds. */
@@ -206,6 +208,7 @@ export async function runEditorialPipeline(input: GenerateInput): Promise<Genera
     for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
 
     let cover = PLACEHOLDER_COVER;
+    let coverDataUrl: string | undefined;
     let coverMeta: BlogPost["coverMeta"];
     let imageOut: GenerateOutput["image"];
     try {
@@ -227,6 +230,8 @@ export async function runEditorialPipeline(input: GenerateInput): Promise<Genera
       });
       const image = await generateCover(imagePrompt);
       cover = await saveCover(slug, image.bytes, image.ext);
+      const mime = image.ext === "jpg" ? "image/jpeg" : `image/${image.ext}`;
+      coverDataUrl = `data:${mime};base64,${image.bytes.toString("base64")}`;
       coverMeta = {
         width: image.width,
         height: image.height,
@@ -330,6 +335,7 @@ export async function runEditorialPipeline(input: GenerateInput): Promise<Genera
       closestDuplicate: dup.closest,
       models,
       image: imageOut,
+      coverDataUrl,
     };
   } catch (err) {
     const message = err instanceof AiError ? err.message : "Generation failed.";

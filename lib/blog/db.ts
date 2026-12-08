@@ -353,9 +353,8 @@ export async function persistDbAndSync(db: Database, opts?: { requireRemote?: bo
   persistDb(db);
   if (!isServerless()) return;
   if (!allowRemotePush) {
-    restorePreviousDatabase(previous);
-    console.error("[blog-db] Blog storage is not initialized. The change was not uploaded.");
-    throw new StorageError("Blog storage is not initialized.");
+    console.error("[blog-db] Blog snapshot was not uploaded. The temporary copy was kept.");
+    return;
   }
   try {
     await uploadDatabase(fs.readFileSync(blogDbPath()));

@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import PublishButton from "@/components/admin/PublishButton";
+import { forgetDraftHandoff, listDraftHandoffs } from "@/lib/blog/draft-handoff";
 import { formatPostDate, type BlogPost } from "@/lib/blog/types";
 
 type Filter = "all" | "live" | "draft" | "review";
@@ -23,10 +24,18 @@ export default function PostsTable({ posts }: { posts: BlogPost[] }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  const [localDrafts, setLocalDrafts] = useState<BlogPost[]>([]);
+
+  useEffect(() => {
+    const known = new Set(posts.map((post) => post.slug));
+    setLocalDrafts(listDraftHandoffs().filter((post) => !known.has(post.slug)));
+  }, [posts]);
+
+  const visible = useMemo(() => [...localDrafts, ...posts], [localDrafts, posts]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return posts.filter((p) => {
+    return visible.filter((p) => {
       if (filter === "live" && p.status === "draft") return false;
       if (filter === "draft" && p.status !== "draft") return false;
       if (filter === "review" && !needsReview(p)) return false;
@@ -37,18 +46,20 @@ export default function PostsTable({ posts }: { posts: BlogPost[] }) {
         p.category.toLowerCase().includes(q)
       );
     });
-  }, [posts, filter, query]);
+  }, [visible, filter, query]);
 
   async function remove(slug: string, title: string) {
     if (!window.confirm(`Delete “${title}”? This cannot be undone.`)) return;
     setBusy(slug);
     try {
       const res = await fetch(`/api/admin/posts/${encodeURIComponent(slug)}`, { method: "DELETE" });
-      if (!res.ok) {
+      if (!res.ok && res.status !== 404) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
         window.alert(data.error ?? "Delete failed");
         return;
       }
+      forgetDraftHandoff(slug);
+      setLocalDrafts((current) => current.filter((post) => post.slug !== slug));
       router.refresh();
     } finally {
       setBusy(null);
@@ -56,13 +67,13 @@ export default function PostsTable({ posts }: { posts: BlogPost[] }) {
   }
 
   const counts = {
-    all: posts.length,
-    live: posts.filter((p) => p.status !== "draft").length,
-    draft: posts.filter((p) => p.status === "draft").length,
-    review: posts.filter(needsReview).length,
+    all: visible.length,
+    live: visible.filter((p) => p.status !== "draft").length,
+    draft: visible.filter((p) => p.status === "draft").length,
+    review: visible.filter(needsReview).length,
   };
 
-  if (posts.length === 0) {
+  if (visible.length === 0) {
     return (
       <div className="adm-card adm-empty">
         <p className="adm-empty-title">No posts yet</p>
