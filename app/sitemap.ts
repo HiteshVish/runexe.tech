@@ -7,6 +7,8 @@ import { PDF_LANDING_SLUGS, pdfLandingMeta } from "@/lib/pdf-studio/landing-meta
 import { WORD_LANDING_PATHS } from "@/lib/text/landing-meta";
 import { SITE_URL, TOOLS } from "@/lib/seo/site";
 
+export const dynamic = "force-dynamic";
+
 // lastModified is omitted on purpose: there is no reliable per-page edit date
 // at build time, and a fake date is worse than none.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {

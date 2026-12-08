@@ -14,6 +14,8 @@ import "@/styles/blog.css";
 const description =
   "Insights on artificial intelligence, business automation, custom software and digital transformation from the RunExe Technology team.";
 
+export const dynamic = "force-dynamic";
+
 export const metadata = pageMetadata({
   title: "Blog — AI, Automation & Business Technology Insights | RunExe",
   description,

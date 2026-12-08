@@ -13,7 +13,13 @@ import { bumpRevision, readOriginRevision, readRevision, setOriginRevision } fro
 import { exportRows, importRows } from "@/lib/blog/rows";
 import { readSnapshot, writeSnapshot } from "@/lib/blog/snapshot";
 import { StorageError } from "@/lib/blog/storage-error";
-import { decideDatabaseLoad, productionWritesAllowed, pushMatchesBase, serverlessWriteStore } from "@/lib/blog/sync-decision";
+import {
+  chooseServerlessCatalog,
+  decideDatabaseLoad,
+  productionWritesAllowed,
+  pushMatchesBase,
+  serverlessWriteStore,
+} from "@/lib/blog/sync-decision";
 import { blogD1DatabaseId } from "@/lib/blog/d1-snapshot";
 
 const require = createRequire(import.meta.url);
@@ -97,6 +103,53 @@ test("two writers that share a snapshot revision cannot both commit", async () =
   const lost = writeSnapshot(db, 1, "four", "2026-12-04T00:00:03.000Z");
   assert.equal(lost.ok, false);
   db.close();
+});
+
+test("without D1 the shared catalog is preferred over the deployed database", () => {
+  assert.equal(
+    chooseServerlessCatalog({
+      d1Configured: false,
+      allowPush: false,
+      hasLocal: true,
+      localRevision: 4,
+      sharedRevision: 4,
+      hasBundled: true,
+    }),
+    "shared",
+  );
+  assert.equal(
+    chooseServerlessCatalog({
+      d1Configured: false,
+      allowPush: false,
+      hasLocal: true,
+      localRevision: 6,
+      sharedRevision: 4,
+      hasBundled: true,
+    }),
+    "local",
+  );
+  assert.equal(
+    chooseServerlessCatalog({
+      d1Configured: false,
+      allowPush: false,
+      hasLocal: false,
+      localRevision: 0,
+      sharedRevision: null,
+      hasBundled: true,
+    }),
+    "bundled",
+  );
+  assert.equal(
+    chooseServerlessCatalog({
+      d1Configured: true,
+      allowPush: false,
+      hasLocal: false,
+      localRevision: 0,
+      sharedRevision: 9,
+      hasBundled: true,
+    }),
+    "empty",
+  );
 });
 
 test("production blog writes use D1 or they are refused", () => {

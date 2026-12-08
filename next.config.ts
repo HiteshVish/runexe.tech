@@ -17,13 +17,14 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["sql.js"],
   // Keep bundled SQLite + sql.js assets in serverless function traces (Vercel).
   outputFileTracingIncludes: {
-    "/admin/**/*": ["./node_modules/sql.js/dist/**/*"],
-    "/api/admin/**/*": ["./node_modules/sql.js/dist/**/*"],
-    "/blog/**/*": ["./node_modules/sql.js/dist/**/*"],
-    "/media/blog/**/*": ["./data/blog-media/**/*", "./node_modules/sql.js/dist/**/*"],
+    "/admin/**/*": ["./node_modules/sql.js/dist/**/*", "./data/blog.db"],
+    "/api/admin/**/*": ["./node_modules/sql.js/dist/**/*", "./data/blog.db"],
+    "/blog/**/*": ["./node_modules/sql.js/dist/**/*", "./data/blog.db"],
+    "/sitemap.xml": ["./node_modules/sql.js/dist/**/*", "./data/blog.db"],
+    "/media/blog/**/*": ["./data/blog-media/**/*", "./node_modules/sql.js/dist/**/*", "./data/blog.db"],
   },
   outputFileTracingExcludes: {
-    "*": ["./legacy/**/*", "./tools/**/*", "./data/backups/**/*", "./data/blog.db"],
+    "*": ["./legacy/**/*", "./tools/**/*", "./data/backups/**/*"],
   },
   transpilePackages: ["pdfjs-dist", "pdf-lib", "konva", "react-konva"],
   // Dynamic pages (the invoice tool) would otherwise stream <title>, description and

@@ -78,6 +78,12 @@ export function readDraftCoverHandoff(slug: string): string | null {
   return raw.startsWith("data:image/") ? raw : null;
 }
 
+/** Uses the cover saved in this browser when the post still points at a file on one server. */
+export function draftWithLocalCover(post: BlogPost): BlogPost {
+  const cover = readDraftCoverHandoff(post.slug);
+  return cover ? { ...post, cover } : post;
+}
+
 /** Drafts saved in this browser that the current server instance may not have. */
 export function listDraftHandoffs(): BlogPost[] {
   const slugs = new Set<string>();

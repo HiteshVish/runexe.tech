@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { readDraftHandoff } from "@/lib/blog/draft-handoff";
+import { draftWithLocalCover, readDraftHandoff, saveDraftHandoff } from "@/lib/blog/draft-handoff";
 
 type Props = {
   slug: string;
@@ -27,16 +27,19 @@ export default function PublishButton({ slug, title, isLive, className, redirect
 
     setBusy(true);
     try {
+      const current = readDraftHandoff(slug);
+      const post = current ? draftWithLocalCover(current) : undefined;
       const res = await fetch(`/api/admin/posts/${encodeURIComponent(slug)}/publish`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ published: !isLive, post: readDraftHandoff(slug) ?? undefined }),
+        body: JSON.stringify({ published: !isLive, post }),
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
         window.alert(data.error ?? "The change could not be saved.");
         return;
       }
+      if (post) saveDraftHandoff({ ...post, status: !isLive ? "published" : "draft" });
       if (redirectTo) router.push(redirectTo);
       router.refresh();
     } catch {

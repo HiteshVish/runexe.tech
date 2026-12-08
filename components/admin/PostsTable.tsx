@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import PublishButton from "@/components/admin/PublishButton";
-import { forgetDraftHandoff, listDraftHandoffs } from "@/lib/blog/draft-handoff";
+import { draftWithLocalCover, forgetDraftHandoff, listDraftHandoffs } from "@/lib/blog/draft-handoff";
 import { formatPostDate, type BlogPost } from "@/lib/blog/types";
 
 type Filter = "all" | "live" | "draft" | "review";
@@ -25,11 +25,30 @@ export default function PostsTable({ posts }: { posts: BlogPost[] }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [localDrafts, setLocalDrafts] = useState<BlogPost[]>([]);
+  const synced = useRef(new Set<string>());
 
   useEffect(() => {
     const known = new Set(posts.map((post) => post.slug));
-    setLocalDrafts(listDraftHandoffs().filter((post) => !known.has(post.slug)));
-  }, [posts]);
+    const local = listDraftHandoffs().filter((post) => !known.has(post.slug));
+    setLocalDrafts(local);
+    for (const post of local) {
+      if (synced.current.has(post.slug)) continue;
+      synced.current.add(post.slug);
+      const body = draftWithLocalCover(post);
+      void fetch("/api/admin/posts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+        .then((res) => {
+          if (res.ok) router.refresh();
+          else if (res.status !== 409) synced.current.delete(post.slug);
+        })
+        .catch(() => {
+          synced.current.delete(post.slug);
+        });
+    }
+  }, [posts, router]);
 
   const visible = useMemo(() => [...localDrafts, ...posts], [localDrafts, posts]);
 

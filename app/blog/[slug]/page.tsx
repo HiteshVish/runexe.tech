@@ -7,6 +7,8 @@ import { publicAssetUrl, schemaAuthor } from "@/lib/seo/asset-url";
 import { ORG_ID, SITE_URL, WEBSITE_ID, pageMetadata } from "@/lib/seo/site";
 import "@/styles/blog.css";
 
+export const dynamic = "force-dynamic";
+
 type Props = { params: Promise<{ slug: string }> };
 
 // Posts published from the admin after the build render on demand; unknown slugs still 404.

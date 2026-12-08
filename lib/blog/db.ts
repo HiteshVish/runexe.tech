@@ -16,7 +16,8 @@ import {
 } from "@/lib/blog/revision";
 import { MAX_SNAPSHOT_BYTES } from "@/lib/blog/snapshot";
 import { StorageError } from "@/lib/blog/storage-error";
-import { decideDatabaseLoad, serverlessWriteStore, type RemoteState } from "@/lib/blog/sync-decision";
+import { readSharedBlogDb, writeSharedBlogDb } from "@/lib/blog/shared-catalog";
+import { chooseServerlessCatalog, decideDatabaseLoad, serverlessWriteStore, type RemoteState } from "@/lib/blog/sync-decision";
 import { SEED_POSTS } from "@/lib/blog/seed-data";
 import type {
   BlogCategory,
@@ -194,6 +195,8 @@ let dbOpenedAt = 0;
 let dbOpenedPath = "";
 let allowRemotePush = false;
 let loadedSnapshotRevision = 0;
+/** Where the file opened by this process came from. Bundled copies drop the dev admin accounts. */
+let catalogSource: "remote" | "shared" | "local" | "bundled" | "empty" = "empty";
 const SERVERLESS_DB_TTL_MS = 2_000;
 
 function isServerless(): boolean {
@@ -291,9 +294,46 @@ async function ensureRuntimeDbFile(): Promise<void> {
   allowRemotePush = decision.allowPush;
   if (decision.source === "remote" && remote.bytes) {
     fs.writeFileSync(dbPath, remote.bytes);
+    catalogSource = "remote";
     return;
   }
-  if (decision.source === "bundled" && !hasLocal && !isServerless()) {
+  if (!isServerless()) {
+    if (decision.source === "bundled" && !hasLocal) {
+      fs.copyFileSync(BUNDLED_BLOG_DB_PATH, dbPath);
+      catalogSource = "bundled";
+      return;
+    }
+    catalogSource = hasLocal ? "local" : "empty";
+    return;
+  }
+  if (blogD1Configured() || decision.allowPush) {
+    catalogSource = hasLocal ? "local" : "empty";
+    return;
+  }
+
+  const shared = await readSharedBlogDb();
+  let sharedRevision: number | null = null;
+  if (shared) {
+    try {
+      sharedRevision = await revisionFromBytes(shared);
+    } catch {
+      sharedRevision = null;
+    }
+  }
+  const choice = chooseServerlessCatalog({
+    d1Configured: false,
+    allowPush: false,
+    hasLocal,
+    localRevision,
+    sharedRevision,
+    hasBundled: fs.existsSync(BUNDLED_BLOG_DB_PATH),
+  });
+  catalogSource = choice;
+  if (choice === "shared" && shared) {
+    fs.writeFileSync(dbPath, shared);
+    return;
+  }
+  if (choice === "bundled") {
     fs.copyFileSync(BUNDLED_BLOG_DB_PATH, dbPath);
   }
 }
@@ -353,7 +393,10 @@ export async function persistDbAndSync(db: Database, opts?: { requireRemote?: bo
   persistDb(db);
   if (!isServerless()) return;
   if (!allowRemotePush) {
-    console.error("[blog-db] Blog snapshot was not uploaded. The temporary copy was kept.");
+    const stored = await writeSharedBlogDb(fs.readFileSync(blogDbPath()));
+    if (!stored) {
+      console.error("[blog-db] Blog snapshot was not uploaded. The temporary copy was kept.");
+    }
     return;
   }
   try {
@@ -483,6 +526,11 @@ async function openDb(): Promise<Database> {
     console.error("[blog-db] Database file is unreadable", err instanceof Error ? err.name : "error");
     throw new StorageError("The blog database could not be read.");
   }
+  const openedFromBundle = catalogSource === "bundled";
+  if (isServerless() && openedFromBundle && !blogD1Configured()) {
+    db.run("DELETE FROM admin_users");
+    db.run("DELETE FROM login_attempts");
+  }
   const lockedAccounts = lockInsecureAdminAccounts(db);
   const bootstrapped = applyEnvAdminIfNoneEnabled(db);
 
@@ -492,6 +540,8 @@ async function openDb(): Promise<Database> {
   } else if (!isServerless() && (migrated || lockedAccounts > 0 || bootstrapped)) {
     await persistDbAndSync(db);
   } else if (isServerless() && allowRemotePush && (migrated || lockedAccounts > 0 || bootstrapped)) {
+    await persistDbAndSync(db);
+  } else if (isServerless() && openedFromBundle && !blogD1Configured()) {
     await persistDbAndSync(db);
   }
 
@@ -520,6 +570,7 @@ export function resetBlogDbCache(): void {
   dbOpenedPath = "";
   allowRemotePush = false;
   loadedSnapshotRevision = 0;
+  catalogSource = "empty";
 }
 
 export function rowToPost(row: PostRow): BlogPost {

@@ -53,3 +53,27 @@ export function pushMatchesBase(remoteRevision: number | "empty", baseRevision: 
   if (remoteRevision === "empty") return baseRevision >= 0;
   return remoteRevision === baseRevision;
 }
+
+/**
+ * Which database to open when Cloudflare D1 is not the store.
+ * A newer shared copy wins. Otherwise the file already on this instance wins.
+ * The database shipped with the deployment is only the starting catalog.
+ */
+export function chooseServerlessCatalog(input: {
+  d1Configured: boolean;
+  allowPush: boolean;
+  hasLocal: boolean;
+  localRevision: number;
+  sharedRevision: number | null;
+  hasBundled: boolean;
+}): "shared" | "local" | "bundled" | "empty" {
+  if (input.d1Configured || input.allowPush) {
+    return input.hasLocal ? "local" : "empty";
+  }
+  if (input.sharedRevision !== null && (!input.hasLocal || input.sharedRevision >= input.localRevision)) {
+    return "shared";
+  }
+  if (input.hasLocal) return "local";
+  if (input.hasBundled) return "bundled";
+  return "empty";
+}
